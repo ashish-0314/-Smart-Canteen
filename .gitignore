@@ -1,0 +1,33 @@
+# .NET
+**/bin/
+**/obj/
+*.user
+*.suo
+
+# Node
+**/node_modules/
+**/dist/
+*.local
+
+# Configuration and secrets
+.env
+.env.*
+!.env.example
+appsettings.Development.json
+secrets.json
+
+# Tooling
+.tools/
+.vs/
+.vscode/
+.idea/
+TestResults/
+coverage/
+*.log
+
+# Local document-generation and visual-QA workspace
+docs_work/
+
+# OS
+.DS_Store
+Thumbs.db

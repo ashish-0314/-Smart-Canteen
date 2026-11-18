@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SmartCanteen.API/SmartCanteen.API.csproj" />
+  </Folder>
+</Solution>
