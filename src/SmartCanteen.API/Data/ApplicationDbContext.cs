@@ -9,6 +9,8 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<User> Users => Set<User>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<FoodItem> FoodItems => Set<FoodItem>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -56,6 +58,57 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.HasOne(item => item.Category)
                 .WithMany(category => category.FoodItems)
                 .HasForeignKey(item => item.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Order>(entity =>
+        {
+            entity.ToTable("Orders", table =>
+            {
+                table.HasCheckConstraint("CK_Orders_TotalAmount", "[TotalAmount] > 0");
+                table.HasCheckConstraint("CK_Orders_OrderType", "[OrderType] IN ('Takeaway', 'PreOrder')");
+                table.HasCheckConstraint("CK_Orders_OrderStatus", "[OrderStatus] IN ('Pending', 'Accepted', 'Preparing', 'Ready', 'Collected', 'Cancelled')");
+                table.HasCheckConstraint("CK_Orders_PaymentStatus", "[PaymentStatus] IN ('Pending', 'Paid', 'Failed', 'Refunded')");
+            });
+            entity.HasKey(order => order.OrderId);
+            entity.Property(order => order.OrderNumber).HasMaxLength(30).IsRequired();
+            entity.Property(order => order.OrderType).HasMaxLength(20).IsRequired();
+            entity.Property(order => order.TotalAmount).HasPrecision(10, 2);
+            entity.Property(order => order.OrderStatus).HasMaxLength(20).IsRequired();
+            entity.Property(order => order.PaymentStatus).HasMaxLength(20).IsRequired();
+            entity.Property(order => order.PaymentMethod).HasMaxLength(30).IsRequired();
+            entity.Property(order => order.CustomerNote).HasMaxLength(500);
+            entity.HasIndex(order => order.OrderNumber).IsUnique();
+            entity.HasIndex(order => new { order.UserId, order.CreatedAt });
+            entity.HasIndex(order => new { order.OrderStatus, order.CreatedAt });
+            entity.HasOne(order => order.User)
+                .WithMany()
+                .HasForeignKey(order => order.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<OrderItem>(entity =>
+        {
+            entity.ToTable("OrderItems", table =>
+            {
+                table.HasCheckConstraint("CK_OrderItems_Quantity", "[Quantity] BETWEEN 1 AND 20");
+                table.HasCheckConstraint("CK_OrderItems_UnitPrice", "[UnitPrice] > 0");
+                table.HasCheckConstraint("CK_OrderItems_Subtotal", "[Subtotal] > 0");
+                table.HasCheckConstraint("CK_OrderItems_PreparationTime", "[PreparationTimeMinutes] BETWEEN 1 AND 480");
+            });
+            entity.HasKey(item => item.OrderItemId);
+            entity.Property(item => item.FoodItemName).HasMaxLength(120).IsRequired();
+            entity.Property(item => item.UnitPrice).HasPrecision(10, 2);
+            entity.Property(item => item.Subtotal).HasPrecision(10, 2);
+            entity.Property(item => item.Customization).HasMaxLength(500);
+            entity.HasIndex(item => item.OrderId);
+            entity.HasOne(item => item.Order)
+                .WithMany(order => order.Items)
+                .HasForeignKey(item => item.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.FoodItem)
+                .WithMany()
+                .HasForeignKey(item => item.FoodItemId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }

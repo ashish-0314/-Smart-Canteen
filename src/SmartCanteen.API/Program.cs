@@ -81,6 +81,7 @@ builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IMenuService, MenuService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<AdminBootstrapService>();
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
@@ -136,6 +137,12 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHealthChecks("/health");
+
+if (app.Configuration.GetValue<bool>("DatabaseMigrations:ApplyOnStartup"))
+{
+    await using var migrationScope = app.Services.CreateAsyncScope();
+    await migrationScope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.MigrateAsync();
+}
 
 if (app.Configuration.GetValue<bool>("BootstrapAdmin:Enabled"))
 {

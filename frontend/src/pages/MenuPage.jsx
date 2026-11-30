@@ -3,15 +3,24 @@ import { FiClock, FiSearch, FiSliders } from 'react-icons/fi'
 import FoodImage from '../components/FoodImage.jsx'
 import menuApi from '../services/menuApi.js'
 import getApiError from '../utils/getApiError.js'
+import { useCart } from '../context/CartContext.jsx'
 
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 
 export default function MenuPage() {
+  const { addItem } = useCart()
   const [categories, setCategories] = useState([])
   const [items, setItems] = useState([])
   const [filters, setFilters] = useState({ search: '', categoryId: '', sort: 'name' })
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
+  const [addedItemId, setAddedItemId] = useState(null)
+
+  const addToCart = (item) => {
+    addItem(item)
+    setAddedItemId(item.foodItemId)
+    window.setTimeout(() => setAddedItemId((current) => current === item.foodItemId ? null : current), 1200)
+  }
 
   useEffect(() => {
     menuApi.categories()
@@ -66,7 +75,7 @@ export default function MenuPage() {
                 <div className="food-card-top"><span className="category-pill">{item.categoryName}</span><span className="prep-time"><FiClock aria-hidden="true" /> {item.preparationTimeMinutes} min</span></div>
                 <h2>{item.name}</h2>
                 <p>{item.description || 'Freshly prepared by the canteen kitchen.'}</p>
-                <div className="food-card-footer"><strong>{currency.format(item.price)}</strong><button type="button" className="button button-primary" disabled title="Cart arrives in the next phase">Coming soon</button></div>
+                <div className="food-card-footer"><strong>{currency.format(item.price)}</strong><button type="button" className="button button-primary" onClick={() => addToCart(item)}>{addedItemId === item.foodItemId ? 'Added' : 'Add to cart'}</button></div>
               </div>
             </article>
           ))}

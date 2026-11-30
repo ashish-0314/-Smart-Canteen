@@ -1,5 +1,6 @@
 import { FiMail, FiPhone, FiShield } from 'react-icons/fi'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { Link } from 'react-router-dom'
 
 export default function ProfilePage() {
   const { user } = useAuth()
@@ -15,6 +16,7 @@ export default function ProfilePage() {
           <div><dt><FiShield /> Account ID</dt><dd>{user.userId}</dd></div>
         </dl>
       </article>
+      <div className="profile-actions"><Link className="button button-primary" to="/account/orders">View my orders</Link><Link className="button button-secondary" to="/menu">Browse the menu</Link></div>
     </section>
   )
 }

@@ -72,13 +72,18 @@ The Vite app is served at `http://localhost:5173` and proxies `/api` and `/hubs`
 - Public searchable menu with category and price/preparation sorting
 - Administrator category and food-item management
 - Food availability and active-state controls
+- Persistent cart with quantities and item instructions
+- Takeaway and scheduled pre-order checkout
+- Server-calculated prices, transactional order creation, history, tracking, and pending-order cancellation
 - Responsive React interface and Vercel SPA routing configuration
 
-The order/cart buttons remain intentionally disabled until the order workflow is implemented.
+Kitchen processing, secure table QR ordering, live SignalR updates, virtual queue positions, and online payments remain roadmap features.
 
 ## Frontend deployment
 
 For Vercel, import the repository with `frontend` as the Root Directory and select the Vite preset. Build, output, and install settings can remain on their detected defaults. After the API is deployed, configure `VITE_API_URL` and `VITE_HUB_URL` in the Vercel project.
+
+For a controlled hosted migration, temporarily set `DatabaseMigrations__ApplyOnStartup=true` on the API, deploy once, verify the schema, and immediately set it back to `false`.
 
 ## Verification
 

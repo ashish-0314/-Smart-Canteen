@@ -1,9 +1,11 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { FiLogOut, FiShoppingBag, FiUser } from 'react-icons/fi'
+import { FiLogOut, FiShoppingBag, FiShoppingCart, FiUser } from 'react-icons/fi'
 import { useAuth } from '../context/AuthContext.jsx'
+import { useCart } from '../context/CartContext.jsx'
 
 export default function AppShell() {
   const { user, logout } = useAuth()
+  const { itemCount } = useCart()
 
   return (
     <div className="app-shell">
@@ -14,10 +16,12 @@ export default function AppShell() {
         </NavLink>
         <nav aria-label="Primary navigation">
           <NavLink to="/menu">Menu</NavLink>
+          <NavLink to="/cart" className="nav-icon"><FiShoppingCart aria-hidden="true" /> Cart{itemCount > 0 && <span className="cart-count">{itemCount}</span>}</NavLink>
           <NavLink to="/#how-it-works">How it works</NavLink>
           {user ? (
             <>
               {user.role === 'Admin' && <NavLink to="/admin/menu">Manage menu</NavLink>}
+              <NavLink to="/account/orders">My orders</NavLink>
               <NavLink to="/account" className="nav-icon"><FiUser aria-hidden="true" /> {user.fullName}</NavLink>
               <button className="nav-button" type="button" onClick={logout}><FiLogOut aria-hidden="true" /> Log out</button>
             </>

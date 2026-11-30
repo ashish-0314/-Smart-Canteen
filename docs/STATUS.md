@@ -1,6 +1,6 @@
 # Implementation status
 
-Last verified: 2026-11-22
+Last verified: 2026-12-01
 
 ## Completed
 
@@ -82,10 +82,28 @@ Verified against SQL Server LocalDB database `SmartCanteen`:
 | API Release build | 0 warnings/errors | pass |
 | Frontend production build | successful | pass |
 
+### Phase 5 - Cart and ordering
+
+- Persistent customer cart with quantity limits and per-item instructions
+- Takeaway and scheduled pre-order checkout
+- SQL Server `Orders` and `OrderItems` migration with snapshot prices and restrictive foreign keys
+- Server-side availability checks, price calculation, totals and pickup-time validation
+- Authenticated order creation, order history, order detail and pending-order cancellation APIs
+- Customer order history and tracking pages with responsive status presentation
+- Pay-at-counter payment placeholder without collecting financial credentials
+
+Verified:
+
+| Scenario | Expected | Result |
+|---|---:|---:|
+| API Release build | 0 warnings/errors | pass |
+| Frontend production build | successful | pass |
+| EF model compared with migration | no pending changes | pass |
+| Idempotent SQL migration script | generated | pass |
+
 ## Remaining
 
-- Phase 5: cart and all three order types
-- Phase 6: secure table QR lifecycle and guest order capabilities
+- Phase 6: secure table QR lifecycle, dine-in orders and guest order capabilities
 - Phase 7: kitchen and canteen staff workflows
 - Phase 8: virtual pickup queue and concurrency tests
 - Phase 9: authenticated SignalR groups and live events
