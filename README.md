@@ -35,6 +35,21 @@ dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=(localdb)\
 dotnet ef database update --project src/SmartCanteen.API
 ```
 
+Create or reset the initial administrator only when explicitly enabled. Store these values in user secrets for local development, start the API once, and then disable the bootstrap flag:
+
+```powershell
+dotnet user-secrets set "BootstrapAdmin:Enabled" "true" --project src/SmartCanteen.API
+dotnet user-secrets set "BootstrapAdmin:FullName" "Canteen Administrator" --project src/SmartCanteen.API
+dotnet user-secrets set "BootstrapAdmin:Email" "admin@example.com" --project src/SmartCanteen.API
+dotnet user-secrets set "BootstrapAdmin:Password" "replace-with-a-strong-temporary-password" --project src/SmartCanteen.API
+```
+
+After the administrator has been provisioned:
+
+```powershell
+dotnet user-secrets set "BootstrapAdmin:Enabled" "false" --project src/SmartCanteen.API
+```
+
 Run the API:
 
 ```powershell
@@ -50,6 +65,20 @@ Pop-Location
 ```
 
 The Vite app is served at `http://localhost:5173` and proxies `/api` and `/hubs` to the API at `http://localhost:5080`.
+
+## Current features
+
+- Customer registration, login, JWT authorization, and protected profiles
+- Public searchable menu with category and price/preparation sorting
+- Administrator category and food-item management
+- Food availability and active-state controls
+- Responsive React interface and Vercel SPA routing configuration
+
+The order/cart buttons remain intentionally disabled until the order workflow is implemented.
+
+## Frontend deployment
+
+For Vercel, import the repository with `frontend` as the Root Directory and select the Vite preset. Build, output, and install settings can remain on their detected defaults. After the API is deployed, configure `VITE_API_URL` and `VITE_HUB_URL` in the Vercel project.
 
 ## Verification
 

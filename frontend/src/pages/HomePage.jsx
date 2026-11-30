@@ -28,7 +28,7 @@ export default function HomePage() {
           <h1>Your break is for eating, not standing in line.</h1>
           <p>Pre-order before class, scan at your table, or collect a takeaway—all with live status updates.</p>
           <div className="hero-actions">
-            <Link className="button button-primary" to="/register">Create your account</Link>
+            <Link className="button button-primary" to="/menu">Browse the menu</Link>
             <a className="button button-secondary" href="#how-it-works">See how it works</a>
           </div>
           <div className={`service-state service-state-${apiState.kind}`} aria-live="polite">

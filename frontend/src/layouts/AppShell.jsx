@@ -13,10 +13,11 @@ export default function AppShell() {
           <span>Smart Canteen</span>
         </NavLink>
         <nav aria-label="Primary navigation">
-          <NavLink to="/">Menu</NavLink>
-          <a href="#how-it-works">How it works</a>
+          <NavLink to="/menu">Menu</NavLink>
+          <NavLink to="/#how-it-works">How it works</NavLink>
           {user ? (
             <>
+              {user.role === 'Admin' && <NavLink to="/admin/menu">Manage menu</NavLink>}
               <NavLink to="/account" className="nav-icon"><FiUser aria-hidden="true" /> {user.fullName}</NavLink>
               <button className="nav-button" type="button" onClick={logout}><FiLogOut aria-hidden="true" /> Log out</button>
             </>

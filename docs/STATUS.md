@@ -1,6 +1,6 @@
 # Implementation status
 
-Last verified: 2026-11-18
+Last verified: 2026-11-22
 
 ## Completed
 
@@ -57,9 +57,33 @@ Verified against SQL Server LocalDB database `SmartCanteen_Phase3`:
 | Tampered JWT | 401 | pass |
 | Customer accessing Admin endpoint | 403 | pass |
 
+### Phase 4 — Menu and category management
+
+- Normalized `Categories` and `FoodItems` entities with constraints and indexes
+- Versioned EF Core `MenuCatalog` migration and design-time context factory
+- Public active/available menu APIs with search, category filters, and stable sorting
+- Admin-only category and food-item CRUD APIs
+- Category reference protection and server-side URL, price, and preparation-time validation
+- Administrator bootstrap flow controlled entirely by secret configuration
+- Searchable responsive customer menu with image fallbacks and empty/error/loading states
+- Administrator menu workspace with create, edit, delete, active-state, and availability controls
+- Vercel SPA rewrite configuration and usable mobile navigation
+
+Verified against SQL Server LocalDB database `SmartCanteen`:
+
+| Scenario | Expected | Result |
+|---|---:|---:|
+| Administrator bootstrap and login | Admin token | pass |
+| Admin creates category and food item | 201 | pass |
+| Public category filter returns available item | 200 | pass |
+| Unavailable item omitted from public menu | empty result | pass |
+| Delete referenced category | 409 | pass |
+| Anonymous admin request | 401 | pass |
+| API Release build | 0 warnings/errors | pass |
+| Frontend production build | successful | pass |
+
 ## Remaining
 
-- Phase 4: menu and category management
 - Phase 5: cart and all three order types
 - Phase 6: secure table QR lifecycle and guest order capabilities
 - Phase 7: kitchen and canteen staff workflows
