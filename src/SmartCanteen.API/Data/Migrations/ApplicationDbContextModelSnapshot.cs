@@ -23,6 +23,56 @@ namespace SmartCanteen.API.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("SmartCanteen.API.Models.CanteenTable", b =>
+                {
+                    b.Property<int>("TableId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("TableId"));
+
+                    b.Property<int>("Capacity")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("QrRotatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("QrTokenHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)")
+                        .IsFixedLength();
+
+                    b.Property<string>("TableNumber")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("TableId");
+
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("QrTokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("TableNumber")
+                        .IsUnique();
+
+                    b.ToTable("CanteenTables", "canteen", t =>
+                        {
+                            t.HasCheckConstraint("CK_CanteenTables_Capacity", "[Capacity] BETWEEN 1 AND 30");
+                        });
+                });
+
             modelBuilder.Entity("SmartCanteen.API.Models.Category", b =>
                 {
                     b.Property<int>("CategoryId")
@@ -132,6 +182,15 @@ namespace SmartCanteen.API.Data.Migrations
                     b.Property<DateTimeOffset>("EstimatedReadyAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<byte[]>("GuestAccessTokenHash")
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)")
+                        .IsFixedLength();
+
+                    b.Property<string>("GuestName")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
                     b.Property<string>("OrderNumber")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -160,6 +219,13 @@ namespace SmartCanteen.API.Data.Migrations
                     b.Property<DateTimeOffset?>("PickupTime")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<int?>("TableId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TableNumber")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<decimal>("TotalAmount")
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
@@ -167,7 +233,7 @@ namespace SmartCanteen.API.Data.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("datetimeoffset");
 
-                    b.Property<Guid>("UserId")
+                    b.Property<Guid?>("UserId")
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("OrderId");
@@ -177,13 +243,19 @@ namespace SmartCanteen.API.Data.Migrations
 
                     b.HasIndex("OrderStatus", "CreatedAt");
 
+                    b.HasIndex("TableId", "OrderStatus");
+
                     b.HasIndex("UserId", "CreatedAt");
 
                     b.ToTable("Orders", "canteen", t =>
                         {
-                            t.HasCheckConstraint("CK_Orders_OrderStatus", "[OrderStatus] IN ('Pending', 'Accepted', 'Preparing', 'Ready', 'Collected', 'Cancelled')");
+                            t.HasCheckConstraint("CK_Orders_DineInTable", "([OrderType] <> 'DineIn' AND [TableId] IS NULL) OR ([OrderType] = 'DineIn' AND [TableId] IS NOT NULL)");
 
-                            t.HasCheckConstraint("CK_Orders_OrderType", "[OrderType] IN ('Takeaway', 'PreOrder')");
+                            t.HasCheckConstraint("CK_Orders_OrderStatus", "[OrderStatus] IN ('Pending', 'Accepted', 'Preparing', 'Ready', 'Served', 'Collected', 'Cancelled')");
+
+                            t.HasCheckConstraint("CK_Orders_OrderType", "[OrderType] IN ('Takeaway', 'PreOrder', 'DineIn')");
+
+                            t.HasCheckConstraint("CK_Orders_Owner", "([UserId] IS NOT NULL) OR ([OrderType] = 'DineIn' AND [GuestAccessTokenHash] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_Orders_PaymentStatus", "[PaymentStatus] IN ('Pending', 'Paid', 'Failed', 'Refunded')");
 
@@ -310,11 +382,17 @@ namespace SmartCanteen.API.Data.Migrations
 
             modelBuilder.Entity("SmartCanteen.API.Models.Order", b =>
                 {
+                    b.HasOne("SmartCanteen.API.Models.CanteenTable", "Table")
+                        .WithMany()
+                        .HasForeignKey("TableId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SmartCanteen.API.Models.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Table");
 
                     b.Navigation("User");
                 });

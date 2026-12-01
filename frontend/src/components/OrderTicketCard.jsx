@@ -61,23 +61,31 @@ export default function OrderTicketCard({
         )
       }
       if (order.orderStatus === 'Ready') {
-        return <span className="ticket-hint"><FiCheckCircle aria-hidden="true" /> Waiting at pickup counter</span>
+        return (
+          <span className="ticket-hint">
+            <FiCheckCircle aria-hidden="true" /> {order.orderType === 'DineIn' ? `Ready for Table ${order.tableNumber}` : 'Waiting at pickup counter'}
+          </span>
+        )
       }
       return null
     }
 
     if (mode === 'staff') {
       if (order.orderStatus === 'Ready') {
+        const nextStatus = order.orderType === 'DineIn' ? 'Served' : 'Collected'
         return (
           <button
             className="button button-primary button-compact"
             type="button"
             disabled={isBusy}
-            onClick={() => onUpdateStatus(order, 'Collected')}
+            onClick={() => onUpdateStatus(order, nextStatus)}
           >
-            {isBusy ? 'Updating…' : 'Mark collected'}
+            {isBusy ? 'Updating…' : nextStatus === 'Served' ? `Serve Table ${order.tableNumber}` : 'Mark collected'}
           </button>
         )
+      }
+      if (order.orderStatus === 'Served') {
+        return <span className="ticket-hint"><FiCheckCircle aria-hidden="true" /> Served at Table {order.tableNumber}</span>
       }
       if (order.orderStatus === 'Collected') {
         return <span className="ticket-hint"><FiCheckCircle aria-hidden="true" /> Handed over</span>
@@ -135,14 +143,15 @@ export default function OrderTicketCard({
       )
     }
     if (order.orderStatus === 'Ready') {
+      const nextStatus = order.orderType === 'DineIn' ? 'Served' : 'Collected'
       return (
         <button
           className="button button-primary button-compact"
           type="button"
           disabled={isBusy}
-          onClick={() => onUpdateStatus(order, 'Collected')}
+          onClick={() => onUpdateStatus(order, nextStatus)}
         >
-          {isBusy ? 'Updating…' : 'Mark collected'}
+          {isBusy ? 'Updating…' : nextStatus === 'Served' ? 'Mark served' : 'Mark collected'}
         </button>
       )
     }
@@ -162,8 +171,11 @@ export default function OrderTicketCard({
         <div>
           <div className="ticket-badges">
             <span className={`order-type-pill type-${order.orderType.toLowerCase()}`}>
-              {order.orderType === 'PreOrder' ? 'Pre-order' : 'Takeaway'}
+              {order.orderType === 'PreOrder' ? 'Pre-order' : order.orderType === 'DineIn' ? 'Dine-in' : 'Takeaway'}
             </span>
+            {order.tableNumber && (
+              <span className="table-pill">Table {order.tableNumber}</span>
+            )}
             <span className={`status-pill status-${order.orderStatus.toLowerCase()}`}>
               {order.orderStatus}
             </span>
@@ -177,7 +189,7 @@ export default function OrderTicketCard({
       </header>
 
       <div className="ticket-customer">
-        <span><FiUser aria-hidden="true" /> {order.customerName}</span>
+        <span><FiUser aria-hidden="true" /> {order.customerName}{order.isGuestOrder ? ' (Guest)' : ''}</span>
         {order.customerPhone && <span><FiPhone aria-hidden="true" /> {order.customerPhone}</span>}
         <span><FiClock aria-hidden="true" /> Est. {dateTime.format(new Date(order.estimatedReadyAt))}</span>
         {order.pickupTime && (

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FiClock, FiSearch, FiSliders } from 'react-icons/fi'
 import FoodImage from '../components/FoodImage.jsx'
+import TableSessionBanner from '../components/TableSessionBanner.jsx'
 import menuApi from '../services/menuApi.js'
 import getApiError from '../utils/getApiError.js'
 import { useCart } from '../context/CartContext.jsx'
@@ -51,6 +52,7 @@ export default function MenuPage() {
 
   return (
     <section className="menu-page">
+      <TableSessionBanner />
       <div className="menu-heading">
         <div><span className="eyebrow">Fresh from the kitchen</span><h1>Today&apos;s menu</h1><p>Search what is available now and see the preparation time before ordering.</p></div>
         <div className="menu-count"><strong>{items.length}</strong><span>{items.length === 1 ? 'item' : 'items'} available</span></div>

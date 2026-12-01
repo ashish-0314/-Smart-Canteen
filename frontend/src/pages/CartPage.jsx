@@ -1,6 +1,7 @@
 import { FiMinus, FiPlus, FiShoppingCart, FiTrash2 } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import FoodImage from '../components/FoodImage.jsx'
+import TableSessionBanner from '../components/TableSessionBanner.jsx'
 import { useCart } from '../context/CartContext.jsx'
 
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
@@ -22,6 +23,7 @@ export default function CartPage() {
 
   return (
     <section className="order-page">
+      <TableSessionBanner />
       <div className="section-heading"><span className="eyebrow">Your cart</span><h1>Review your order.</h1><p>{itemCount} {itemCount === 1 ? 'item' : 'items'} ready for checkout.</p></div>
       <div className="cart-layout">
         <div className="cart-list">

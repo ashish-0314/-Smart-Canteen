@@ -21,6 +21,12 @@ public sealed class CreateOrderRequest
 
     public DateTimeOffset? PickupTime { get; init; }
 
+    [StringLength(2048)]
+    public string? TableSessionToken { get; init; }
+
+    [StringLength(120)]
+    public string? GuestName { get; init; }
+
     [StringLength(500)]
     public string? CustomerNote { get; init; }
 
@@ -41,7 +47,11 @@ public sealed record OrderItemResponse(
 public sealed record OrderResponse(
     Guid OrderId,
     string OrderNumber,
-    Guid UserId,
+    Guid? UserId,
+    int? TableId,
+    string? TableNumber,
+    string? GuestName,
+    string? GuestAccessToken,
     string OrderType,
     decimal TotalAmount,
     string OrderStatus,
@@ -57,7 +67,10 @@ public sealed record OrderResponse(
 public sealed record StaffOrderResponse(
     Guid OrderId,
     string OrderNumber,
-    Guid UserId,
+    Guid? UserId,
+    int? TableId,
+    string? TableNumber,
+    bool IsGuestOrder,
     string CustomerName,
     string CustomerEmail,
     string? CustomerPhone,
@@ -97,6 +110,7 @@ public sealed record OrderOperationalSummaryResponse(
     int AcceptedCount,
     int PreparingCount,
     int ReadyCount,
+    int ServedTodayCount,
     int CollectedTodayCount,
     int CancelledTodayCount,
     int ActiveCount,

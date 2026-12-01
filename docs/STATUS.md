@@ -101,6 +101,35 @@ Verified:
 | EF model compared with migration | no pending changes | pass |
 | Idempotent SQL migration script | generated | pass |
 
+### Phase 6 - Secure QR-Based Table Ordering
+
+- `CanteenTables` schema and `QrTableOrderingPhase6` EF Core migration adding `TableId`, `TableNumber`, `GuestName`, `GuestAccessTokenHash`, nullable `UserId`, `DineIn` order type, `Served` status, and database-level ownership/table check constraints
+- Cryptographically random opaque QR tokens (32 bytes, base64url) stored exclusively as salted SHA-256 hashes (`Security:QrTokenPepper`)
+- Signed short-lived HS256 table session tokens (`POST /api/table-sessions/resolve`, rate-limited) carrying table identity and QR rotation timestamp; backend never accepts raw `TableId` from clients
+- Admin Table CRUD and QR rotation endpoints (`GET/POST/PUT/DELETE /api/admin/tables`, `POST /api/admin/tables/{id}/rotate-qr`) with order-history delete protection
+- Guest and authenticated `DineIn` ordering with one-time high-entropy guest order capability (`X-Guest-Order-Token`) isolating each guest's tracking and cancellation even when multiple guests share a table
+- Order-type-aware status transitions enforcing `Ready -> Served` for `DineIn` and `Ready -> Collected` for `Takeaway`/`PreOrder`
+- Admin Tables & QR UI (`/admin/tables`) with high-res PNG download, printable table tent card, copy link, and one-click test scan
+- Mobile QR entry flow (`/table/:token`), active table session banner, guest Dine-In checkout, and Dine-In tracking + Kitchen/Counter/Admin table badges
+
+Verified against SQL Server LocalDB:
+
+| Scenario | Expected | Result |
+|---|---:|---:|
+| Admin creates tables & receives opaque QR tokens once | 201 | pass |
+| Duplicate table number | 409 | pass |
+| Invalid or inactive QR token resolution | 404 | pass |
+| Multiple guests resolve same table QR & place separate orders | 201 | pass |
+| Anonymous Takeaway blocked / missing or tampered table token | 401 / 400 | pass |
+| Guest A tracks own order (`guestAccessToken` omitted on GET) | 200 | pass |
+| Guest A blocked from reading or cancelling Guest B's order at same table | 404 | pass |
+| Logged-in customer places authenticated DineIn order | 201 | pass |
+| DineIn `Ready -> Collected` rejected; `Ready -> Served` succeeds | 409 / 200 | pass |
+| Delete table with orders blocked | 409 | pass |
+| QR rotation immediately invalidates old QR & old table session | 404 / 401 | pass |
+| API Release build & EF model check | 0 warnings / synced | pass |
+| Frontend production build | successful | pass |
+
 ### Phase 7 - Kitchen, Canteen Staff & Admin Order Operations
 
 - Operational order listing (`GET /api/orders`) with status (`active`, `kitchen`, or specific status), order type, search, and FIFO/newest sorting
@@ -131,7 +160,6 @@ Verified against SQL Server LocalDB:
 
 ## Remaining
 
-- Phase 6: secure table QR lifecycle, dine-in orders and guest order capabilities
 - Phase 8: virtual pickup queue and concurrency tests
 - Phase 9: authenticated SignalR groups and live events
 - Phase 10: mock payment provider and analytics

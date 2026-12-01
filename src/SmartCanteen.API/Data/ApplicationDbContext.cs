@@ -9,6 +9,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<User> Users => Set<User>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<FoodItem> FoodItems => Set<FoodItem>();
+    public DbSet<CanteenTable> CanteenTables => Set<CanteenTable>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
 
@@ -61,17 +62,36 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<CanteenTable>(entity =>
+        {
+            entity.ToTable("CanteenTables", table =>
+            {
+                table.HasCheckConstraint("CK_CanteenTables_Capacity", "[Capacity] BETWEEN 1 AND 30");
+            });
+            entity.HasKey(table => table.TableId);
+            entity.Property(table => table.TableNumber).HasMaxLength(30).IsRequired();
+            entity.Property(table => table.QrTokenHash).HasMaxLength(32).IsFixedLength().IsRequired();
+            entity.HasIndex(table => table.TableNumber).IsUnique();
+            entity.HasIndex(table => table.QrTokenHash).IsUnique();
+            entity.HasIndex(table => table.IsActive);
+        });
+
         modelBuilder.Entity<Order>(entity =>
         {
             entity.ToTable("Orders", table =>
             {
                 table.HasCheckConstraint("CK_Orders_TotalAmount", "[TotalAmount] > 0");
-                table.HasCheckConstraint("CK_Orders_OrderType", "[OrderType] IN ('Takeaway', 'PreOrder')");
-                table.HasCheckConstraint("CK_Orders_OrderStatus", "[OrderStatus] IN ('Pending', 'Accepted', 'Preparing', 'Ready', 'Collected', 'Cancelled')");
+                table.HasCheckConstraint("CK_Orders_OrderType", "[OrderType] IN ('Takeaway', 'PreOrder', 'DineIn')");
+                table.HasCheckConstraint("CK_Orders_OrderStatus", "[OrderStatus] IN ('Pending', 'Accepted', 'Preparing', 'Ready', 'Served', 'Collected', 'Cancelled')");
                 table.HasCheckConstraint("CK_Orders_PaymentStatus", "[PaymentStatus] IN ('Pending', 'Paid', 'Failed', 'Refunded')");
+                table.HasCheckConstraint("CK_Orders_DineInTable", "([OrderType] <> 'DineIn' AND [TableId] IS NULL) OR ([OrderType] = 'DineIn' AND [TableId] IS NOT NULL)");
+                table.HasCheckConstraint("CK_Orders_Owner", "([UserId] IS NOT NULL) OR ([OrderType] = 'DineIn' AND [GuestAccessTokenHash] IS NOT NULL)");
             });
             entity.HasKey(order => order.OrderId);
             entity.Property(order => order.OrderNumber).HasMaxLength(30).IsRequired();
+            entity.Property(order => order.TableNumber).HasMaxLength(30);
+            entity.Property(order => order.GuestName).HasMaxLength(120);
+            entity.Property(order => order.GuestAccessTokenHash).HasMaxLength(32).IsFixedLength();
             entity.Property(order => order.OrderType).HasMaxLength(20).IsRequired();
             entity.Property(order => order.TotalAmount).HasPrecision(10, 2);
             entity.Property(order => order.OrderStatus).HasMaxLength(20).IsRequired();
@@ -81,9 +101,14 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.HasIndex(order => order.OrderNumber).IsUnique();
             entity.HasIndex(order => new { order.UserId, order.CreatedAt });
             entity.HasIndex(order => new { order.OrderStatus, order.CreatedAt });
+            entity.HasIndex(order => new { order.TableId, order.OrderStatus });
             entity.HasOne(order => order.User)
                 .WithMany()
                 .HasForeignKey(order => order.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(order => order.Table)
+                .WithMany()
+                .HasForeignKey(order => order.TableId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

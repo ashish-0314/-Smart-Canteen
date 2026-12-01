@@ -14,6 +14,7 @@ const adminTabs = [
   { value: 'Accepted', label: 'Accepted' },
   { value: 'Preparing', label: 'Preparing' },
   { value: 'Ready', label: 'Ready' },
+  { value: 'Served', label: 'Served' },
   { value: 'Collected', label: 'Collected' },
   { value: 'Cancelled', label: 'Cancelled' },
 ]
@@ -141,10 +142,10 @@ export default function AdminOrdersPage() {
             <strong>{summary.activeCount}</strong>
             <small>{summary.pendingCount} pending · {summary.readyCount} ready</small>
           </button>
-          <button type="button" className={`kpi-card ${statusFilter === 'Collected' ? 'is-active' : ''}`} onClick={() => setStatusFilter('Collected')}>
-            <span>Collected today</span>
-            <strong>{summary.collectedTodayCount}</strong>
-            <small>{summary.cancelledTodayCount} cancelled today</small>
+          <button type="button" className={`kpi-card ${statusFilter === 'completed' ? 'is-active' : ''}`} onClick={() => setStatusFilter('completed')}>
+            <span>Completed today</span>
+            <strong>{(summary.servedTodayCount ?? 0) + summary.collectedTodayCount}</strong>
+            <small>{summary.servedTodayCount ?? 0} served · {summary.collectedTodayCount} collected</small>
           </button>
           <button type="button" className={`kpi-card ${statusFilter === '' ? 'is-active' : ''}`} onClick={() => setStatusFilter('')}>
             <span>Total orders</span>
@@ -197,6 +198,7 @@ export default function AdminOrdersPage() {
             aria-label="Filter by order type"
           >
             <option value="">All order types</option>
+            <option value="DineIn">Dine-in</option>
             <option value="Takeaway">Takeaway</option>
             <option value="PreOrder">Pre-order</option>
           </select>

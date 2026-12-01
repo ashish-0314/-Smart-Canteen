@@ -8,10 +8,13 @@ using SmartCanteen.API.Security;
 
 namespace SmartCanteen.API.Services;
 
-public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider timeProvider) : IOrderService
+public sealed class OrderService(
+    ApplicationDbContext dbContext,
+    ITableTokenService tableTokenService,
+    TimeProvider timeProvider) : IOrderService
 {
     public async Task<OrderResponse> CreateAsync(
-        Guid userId,
+        Guid? userId,
         CreateOrderRequest request,
         CancellationToken cancellationToken)
     {
@@ -27,6 +30,51 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
 
         var now = timeProvider.GetUtcNow();
         var orderType = NormalizeOrderType(request.OrderType);
+
+        CanteenTable? resolvedTable = null;
+        string? rawGuestAccessToken = null;
+        byte[]? guestAccessTokenHash = null;
+        string? guestName = null;
+
+        if (orderType == OrderTypes.DineIn)
+        {
+            if (string.IsNullOrWhiteSpace(request.TableSessionToken))
+            {
+                throw new ApiException(
+                    StatusCodes.Status400BadRequest,
+                    "A valid table QR session is required for dine-in orders.",
+                    "Scan the QR code placed on your table before ordering.");
+            }
+
+            var tableClaim = tableTokenService.ValidateTableSessionToken(request.TableSessionToken);
+            resolvedTable = await dbContext.CanteenTables
+                .AsNoTracking()
+                .SingleOrDefaultAsync(table => table.TableId == tableClaim.TableId, cancellationToken);
+
+            if (resolvedTable is null
+                || !resolvedTable.IsActive
+                || resolvedTable.QrRotatedAt.ToUnixTimeMilliseconds() != tableClaim.RotatedAtUnixMs)
+            {
+                throw new ApiException(
+                    StatusCodes.Status401Unauthorized,
+                    "Your table QR session is no longer active.",
+                    "Scan the table QR code again to start a fresh dine-in session.");
+            }
+
+            if (userId is null)
+            {
+                rawGuestAccessToken = tableTokenService.GenerateOpaqueToken();
+                guestAccessTokenHash = tableTokenService.HashToken(rawGuestAccessToken);
+                guestName = NormalizeOptional(request.GuestName) ?? "Guest";
+            }
+        }
+        else if (userId is null)
+        {
+            throw new ApiException(
+                StatusCodes.Status401Unauthorized,
+                "Please log in to place a takeaway or pre-order.");
+        }
+
         var pickupTime = ValidatePickupTime(orderType, request.PickupTime, now);
         var foodItemIds = request.Items.Select(item => item.FoodItemId).ToArray();
         var foodItems = await dbContext.FoodItems
@@ -66,6 +114,10 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
         {
             OrderNumber = $"SC-{now:yyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}",
             UserId = userId,
+            TableId = resolvedTable?.TableId,
+            TableNumber = resolvedTable?.TableNumber,
+            GuestName = guestName,
+            GuestAccessTokenHash = guestAccessTokenHash,
             OrderType = orderType,
             TotalAmount = orderItems.Sum(item => item.Subtotal),
             OrderStatus = OrderStatuses.Pending,
@@ -81,7 +133,7 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
 
         dbContext.Orders.Add(order);
         await dbContext.SaveChangesAsync(cancellationToken);
-        return Map(order);
+        return Map(order, rawGuestAccessToken);
     }
 
     public async Task<IReadOnlyList<OrderResponse>> GetMineAsync(Guid userId, CancellationToken cancellationToken) =>
@@ -92,11 +144,12 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
             .OrderByDescending(order => order.CreatedAt)
             .Take(100)
             .ToListAsync(cancellationToken))
-        .Select(Map)
+        .Select(order => Map(order, null))
         .ToList();
 
     public async Task<OrderResponse> GetAsync(
-        Guid userId,
+        Guid? userId,
+        string? guestAccessToken,
         Guid orderId,
         bool canReadAny,
         CancellationToken cancellationToken)
@@ -104,26 +157,31 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
         var order = await dbContext.Orders
             .AsNoTracking()
             .Include(candidate => candidate.Items)
-            .SingleOrDefaultAsync(
-                candidate => candidate.OrderId == orderId && (canReadAny || candidate.UserId == userId),
-                cancellationToken);
-        return order is null
-            ? throw new ApiException(StatusCodes.Status404NotFound, "Order was not found.")
-            : Map(order);
+            .SingleOrDefaultAsync(candidate => candidate.OrderId == orderId, cancellationToken);
+
+        if (order is null || !HasOrderAccess(order, userId, guestAccessToken, canReadAny))
+        {
+            throw new ApiException(StatusCodes.Status404NotFound, "Order was not found.");
+        }
+
+        return Map(order, null);
     }
 
     public async Task<OrderResponse> CancelAsync(
-        Guid userId,
+        Guid? userId,
+        string? guestAccessToken,
         Guid orderId,
         bool canManageAny,
         CancellationToken cancellationToken)
     {
         var order = await dbContext.Orders
             .Include(candidate => candidate.Items)
-            .SingleOrDefaultAsync(
-                candidate => candidate.OrderId == orderId && (canManageAny || candidate.UserId == userId),
-                cancellationToken)
-            ?? throw new ApiException(StatusCodes.Status404NotFound, "Order was not found.");
+            .SingleOrDefaultAsync(candidate => candidate.OrderId == orderId, cancellationToken);
+
+        if (order is null || !HasOrderAccess(order, userId, guestAccessToken, canManageAny))
+        {
+            throw new ApiException(StatusCodes.Status404NotFound, "Order was not found.");
+        }
 
         if (order.OrderStatus != OrderStatuses.Pending)
         {
@@ -136,7 +194,7 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
         order.OrderStatus = OrderStatuses.Cancelled;
         order.UpdatedAt = timeProvider.GetUtcNow();
         await dbContext.SaveChangesAsync(cancellationToken);
-        return Map(order);
+        return Map(order, null);
     }
 
     public async Task<IReadOnlyList<StaffOrderResponse>> GetOperationalOrdersAsync(
@@ -166,6 +224,12 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
                     || order.OrderStatus == OrderStatuses.Accepted
                     || order.OrderStatus == OrderStatuses.Preparing);
             }
+            else if (rawStatus.Equals("completed", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(order =>
+                    order.OrderStatus == OrderStatuses.Collected
+                    || order.OrderStatus == OrderStatuses.Served);
+            }
             else
             {
                 var status = NormalizeStatusFilter(rawStatus);
@@ -184,8 +248,9 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
             var term = filter.Search.Trim();
             query = query.Where(order =>
                 order.OrderNumber.Contains(term)
-                || order.User.FullName.Contains(term)
-                || order.User.Email.Contains(term));
+                || (order.TableNumber != null && order.TableNumber.Contains(term))
+                || (order.GuestName != null && order.GuestName.Contains(term))
+                || (order.User != null && (order.User.FullName.Contains(term) || order.User.Email.Contains(term))));
         }
 
         var ordered = string.Equals(filter.Sort?.Trim(), "oldest", StringComparison.OrdinalIgnoreCase)
@@ -214,7 +279,9 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
             .AsNoTracking()
             .Where(order =>
                 order.UpdatedAt >= utcToday
-                && (order.OrderStatus == OrderStatuses.Collected || order.OrderStatus == OrderStatuses.Cancelled))
+                && (order.OrderStatus == OrderStatuses.Collected
+                    || order.OrderStatus == OrderStatuses.Served
+                    || order.OrderStatus == OrderStatuses.Cancelled))
             .GroupBy(order => order.OrderStatus)
             .Select(group => new { Status = group.Key, Count = group.Count() })
             .ToDictionaryAsync(entry => entry.Status, entry => entry.Count, cancellationToken);
@@ -245,6 +312,7 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
             accepted,
             preparing,
             ready,
+            todayCompletedCounts.GetValueOrDefault(OrderStatuses.Served),
             todayCompletedCounts.GetValueOrDefault(OrderStatuses.Collected),
             todayCompletedCounts.GetValueOrDefault(OrderStatuses.Cancelled),
             pending + accepted + preparing + ready,
@@ -266,7 +334,7 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
             .SingleOrDefaultAsync(candidate => candidate.OrderId == orderId, cancellationToken)
             ?? throw new ApiException(StatusCodes.Status404NotFound, "Order was not found.");
 
-        ValidateStatusTransition(order.OrderStatus, targetStatus, actorRole);
+        ValidateStatusTransition(order.OrderType, order.OrderStatus, targetStatus, actorRole);
 
         order.OrderStatus = targetStatus;
         order.UpdatedAt = timeProvider.GetUtcNow();
@@ -333,7 +401,25 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
         return MapStaff(order);
     }
 
-    private static void ValidateStatusTransition(string currentStatus, string targetStatus, string actorRole)
+    private bool HasOrderAccess(Order order, Guid? userId, string? guestAccessToken, bool canManageAny)
+    {
+        if (canManageAny) return true;
+        if (userId.HasValue && order.UserId == userId.Value) return true;
+        if (!string.IsNullOrWhiteSpace(guestAccessToken)
+            && order.GuestAccessTokenHash is not null
+            && tableTokenService.VerifyTokenHash(guestAccessToken, order.GuestAccessTokenHash))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static void ValidateStatusTransition(
+        string orderType,
+        string currentStatus,
+        string targetStatus,
+        string actorRole)
     {
         var isKitchenTransition =
             (currentStatus == OrderStatuses.Pending && targetStatus == OrderStatuses.Accepted)
@@ -341,7 +427,9 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
             || (currentStatus == OrderStatuses.Preparing && targetStatus == OrderStatuses.Ready);
 
         var isCounterTransition =
-            currentStatus == OrderStatuses.Ready && targetStatus == OrderStatuses.Collected;
+            currentStatus == OrderStatuses.Ready
+            && ((orderType == OrderTypes.DineIn && targetStatus == OrderStatuses.Served)
+                || (orderType != OrderTypes.DineIn && targetStatus == OrderStatuses.Collected));
 
         var isAdminCancel =
             currentStatus == OrderStatuses.Pending && targetStatus == OrderStatuses.Cancelled;
@@ -353,12 +441,12 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
                 OrderStatuses.Pending => "Accepted or Cancelled",
                 OrderStatuses.Accepted => "Preparing",
                 OrderStatuses.Preparing => "Ready",
-                OrderStatuses.Ready => "Collected",
+                OrderStatuses.Ready => orderType == OrderTypes.DineIn ? "Served (DineIn)" : "Collected",
                 _ => "no further states"
             };
             throw new ApiException(
                 StatusCodes.Status409Conflict,
-                $"Cannot move order from {currentStatus} to {targetStatus}.",
+                $"Cannot move {orderType} order from {currentStatus} to {targetStatus}.",
                 $"Orders in {currentStatus} status allow: {nextAllowed}.");
         }
 
@@ -373,7 +461,7 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
         {
             throw new ApiException(
                 StatusCodes.Status403Forbidden,
-                "Only canteen staff or administrators can mark a ready order as collected.");
+                "Only canteen staff or administrators can mark a ready order as served or collected.");
         }
 
         if (isAdminCancel && actorRole != AppRoles.Admin)
@@ -384,12 +472,21 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
         }
     }
 
+    private static string NormalizeOrderType(string value)
+    {
+        if (value.Equals(OrderTypes.Takeaway, StringComparison.OrdinalIgnoreCase)) return OrderTypes.Takeaway;
+        if (value.Equals(OrderTypes.PreOrder, StringComparison.OrdinalIgnoreCase)) return OrderTypes.PreOrder;
+        if (value.Equals(OrderTypes.DineIn, StringComparison.OrdinalIgnoreCase)) return OrderTypes.DineIn;
+        throw new ApiException(StatusCodes.Status400BadRequest, "Order type must be Takeaway, PreOrder, or DineIn.");
+    }
+
     private static string NormalizeStatusFilter(string value)
     {
         if (value.Equals(OrderStatuses.Pending, StringComparison.OrdinalIgnoreCase)) return OrderStatuses.Pending;
         if (value.Equals(OrderStatuses.Accepted, StringComparison.OrdinalIgnoreCase)) return OrderStatuses.Accepted;
         if (value.Equals(OrderStatuses.Preparing, StringComparison.OrdinalIgnoreCase)) return OrderStatuses.Preparing;
         if (value.Equals(OrderStatuses.Ready, StringComparison.OrdinalIgnoreCase)) return OrderStatuses.Ready;
+        if (value.Equals(OrderStatuses.Served, StringComparison.OrdinalIgnoreCase)) return OrderStatuses.Served;
         if (value.Equals(OrderStatuses.Collected, StringComparison.OrdinalIgnoreCase)) return OrderStatuses.Collected;
         if (value.Equals(OrderStatuses.Cancelled, StringComparison.OrdinalIgnoreCase)) return OrderStatuses.Cancelled;
         throw new ApiException(StatusCodes.Status400BadRequest, "Unsupported order status filter.");
@@ -401,11 +498,12 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
         if (trimmed.Equals(OrderStatuses.Accepted, StringComparison.OrdinalIgnoreCase)) return OrderStatuses.Accepted;
         if (trimmed.Equals(OrderStatuses.Preparing, StringComparison.OrdinalIgnoreCase)) return OrderStatuses.Preparing;
         if (trimmed.Equals(OrderStatuses.Ready, StringComparison.OrdinalIgnoreCase)) return OrderStatuses.Ready;
+        if (trimmed.Equals(OrderStatuses.Served, StringComparison.OrdinalIgnoreCase)) return OrderStatuses.Served;
         if (trimmed.Equals(OrderStatuses.Collected, StringComparison.OrdinalIgnoreCase)) return OrderStatuses.Collected;
         if (trimmed.Equals(OrderStatuses.Cancelled, StringComparison.OrdinalIgnoreCase)) return OrderStatuses.Cancelled;
         throw new ApiException(
             StatusCodes.Status400BadRequest,
-            "Target status must be Accepted, Preparing, Ready, Collected, or Cancelled.");
+            "Target status must be Accepted, Preparing, Ready, Served, Collected, or Cancelled.");
     }
 
     private static string NormalizeTargetPaymentStatus(string value)
@@ -418,19 +516,12 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
             "Target payment status must be Paid or Refunded.");
     }
 
-    private static string NormalizeOrderType(string value)
-    {
-        if (value.Equals(OrderTypes.Takeaway, StringComparison.OrdinalIgnoreCase)) return OrderTypes.Takeaway;
-        if (value.Equals(OrderTypes.PreOrder, StringComparison.OrdinalIgnoreCase)) return OrderTypes.PreOrder;
-        throw new ApiException(StatusCodes.Status400BadRequest, "Order type must be Takeaway or PreOrder.");
-    }
-
     private static DateTimeOffset? ValidatePickupTime(
         string orderType,
         DateTimeOffset? pickupTime,
         DateTimeOffset now)
     {
-        if (orderType == OrderTypes.Takeaway)
+        if (orderType != OrderTypes.PreOrder)
         {
             return null;
         }
@@ -454,10 +545,14 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
     private static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static OrderResponse Map(Order order) => new(
+    private static OrderResponse Map(Order order, string? guestAccessToken) => new(
         order.OrderId,
         order.OrderNumber,
         order.UserId,
+        order.TableId,
+        order.TableNumber,
+        order.GuestName,
+        guestAccessToken,
         order.OrderType,
         order.TotalAmount,
         order.OrderStatus,
@@ -474,9 +569,12 @@ public sealed class OrderService(ApplicationDbContext dbContext, TimeProvider ti
         order.OrderId,
         order.OrderNumber,
         order.UserId,
-        order.User.FullName,
-        order.User.Email,
-        order.User.PhoneNumber,
+        order.TableId,
+        order.TableNumber,
+        order.UserId is null,
+        order.User?.FullName ?? order.GuestName ?? "Guest",
+        order.User?.Email ?? (order.TableNumber is not null ? $"Table {order.TableNumber} guest" : "Guest"),
+        order.User?.PhoneNumber,
         order.OrderType,
         order.TotalAmount,
         order.OrderStatus,

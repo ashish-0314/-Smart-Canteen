@@ -153,6 +153,7 @@ export default function KitchenDashboardPage() {
             aria-label="Filter by order type"
           >
             <option value="">All order types</option>
+            <option value="DineIn">Dine-in</option>
             <option value="Takeaway">Takeaway</option>
             <option value="PreOrder">Pre-order</option>
           </select>

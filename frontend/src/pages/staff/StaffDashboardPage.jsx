@@ -7,9 +7,9 @@ import orderApi from '../../services/orderApi.js'
 import getApiError from '../../utils/getApiError.js'
 
 const counterTabs = [
-  { value: 'Ready', label: 'Ready for pickup' },
+  { value: 'Ready', label: 'Ready to serve / collect' },
   { value: 'kitchen', label: 'Coming up (Kitchen)' },
-  { value: 'Collected', label: 'Collected' },
+  { value: 'completed', label: 'Served & collected' },
 ]
 
 export default function StaffDashboardPage() {
@@ -33,7 +33,7 @@ export default function StaffDashboardPage() {
           status: statusFilter,
           orderType: orderType || undefined,
           search: search.trim() || undefined,
-          sort: statusFilter === 'Collected' ? 'newest' : 'oldest',
+          sort: statusFilter === 'completed' ? 'newest' : 'oldest',
           limit: 100,
         }),
         orderApi.summary(),
@@ -59,9 +59,9 @@ export default function StaffDashboardPage() {
   }, [autoRefresh, load])
 
   const handleUpdateStatus = async (order, nextStatus) => {
-    if (nextStatus === 'Collected' && order.paymentStatus === 'Pending') {
+    if ((nextStatus === 'Collected' || nextStatus === 'Served') && order.paymentStatus === 'Pending') {
       const proceed = window.confirm(
-        `Order ${order.orderNumber} is still marked as Payment Pending. Mark as collected anyway?`
+        `Order ${order.orderNumber} is still marked as Payment Pending. Mark as ${nextStatus.toLowerCase()} anyway?`
       )
       if (!proceed) return
     }
@@ -128,9 +128,9 @@ export default function StaffDashboardPage() {
             <span>In kitchen</span>
             <strong>{summary.pendingCount + summary.acceptedCount + summary.preparingCount}</strong>
           </button>
-          <button type="button" className={`kpi-card ${statusFilter === 'Collected' ? 'is-active' : ''}`} onClick={() => setStatusFilter('Collected')}>
-            <span>Collected today</span>
-            <strong>{summary.collectedTodayCount}</strong>
+          <button type="button" className={`kpi-card ${statusFilter === 'completed' ? 'is-active' : ''}`} onClick={() => setStatusFilter('completed')}>
+            <span>Served &amp; collected today</span>
+            <strong>{(summary.servedTodayCount ?? 0) + summary.collectedTodayCount}</strong>
           </button>
         </div>
       )}
@@ -168,6 +168,7 @@ export default function StaffDashboardPage() {
             aria-label="Filter by order type"
           >
             <option value="">All order types</option>
+            <option value="DineIn">Dine-in</option>
             <option value="Takeaway">Takeaway</option>
             <option value="PreOrder">Pre-order</option>
           </select>

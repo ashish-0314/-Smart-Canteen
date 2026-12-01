@@ -13,13 +13,25 @@ namespace SmartCanteen.API.Controllers;
 [Route("api/orders")]
 public sealed class OrdersController(IOrderService orderService) : ControllerBase
 {
+    private const string GuestTokenHeader = "X-Guest-Order-Token";
+
+    [AllowAnonymous]
     [HttpPost]
-    [Authorize(Roles = AppRoles.Customer + "," + AppRoles.Admin)]
     public async Task<ActionResult<OrderResponse>> Create(
         CreateOrderRequest request,
         CancellationToken cancellationToken)
     {
-        var order = await orderService.CreateAsync(GetUserId(), request, cancellationToken);
+        Guid? userId = null;
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            if (!User.IsInRole(AppRoles.Customer) && !User.IsInRole(AppRoles.Admin))
+            {
+                return Forbid();
+            }
+            userId = GetUserId();
+        }
+
+        var order = await orderService.CreateAsync(userId, request, cancellationToken);
         return Created($"/api/orders/{order.OrderId}", order);
     }
 
@@ -46,13 +58,23 @@ public sealed class OrdersController(IOrderService orderService) : ControllerBas
     public async Task<ActionResult<OrderOperationalSummaryResponse>> Summary(CancellationToken cancellationToken) =>
         Ok(await orderService.GetOperationalSummaryAsync(User.IsInRole(AppRoles.Admin), cancellationToken));
 
+    [AllowAnonymous]
     [HttpGet("{orderId:guid}")]
     public async Task<ActionResult<OrderResponse>> Get(Guid orderId, CancellationToken cancellationToken)
     {
-        var canReadAny = User.IsInRole(AppRoles.Admin)
+        var isAuthenticated = User.Identity?.IsAuthenticated == true;
+        var guestToken = GetGuestToken();
+        if (!isAuthenticated && string.IsNullOrWhiteSpace(guestToken))
+        {
+            return Unauthorized();
+        }
+
+        var userId = isAuthenticated ? GetUserId() : (Guid?)null;
+        var canReadAny = isAuthenticated && (
+            User.IsInRole(AppRoles.Admin)
             || User.IsInRole(AppRoles.KitchenStaff)
-            || User.IsInRole(AppRoles.CanteenStaff);
-        return Ok(await orderService.GetAsync(GetUserId(), orderId, canReadAny, cancellationToken));
+            || User.IsInRole(AppRoles.CanteenStaff));
+        return Ok(await orderService.GetAsync(userId, guestToken, orderId, canReadAny, cancellationToken));
     }
 
     [HttpPut("{orderId:guid}/status")]
@@ -71,10 +93,25 @@ public sealed class OrdersController(IOrderService orderService) : ControllerBas
         CancellationToken cancellationToken) =>
         Ok(await orderService.UpdatePaymentStatusAsync(orderId, GetRole(), request, cancellationToken));
 
+    [AllowAnonymous]
     [HttpPost("{orderId:guid}/cancel")]
-    [Authorize(Roles = AppRoles.Customer + "," + AppRoles.Admin)]
-    public async Task<ActionResult<OrderResponse>> Cancel(Guid orderId, CancellationToken cancellationToken) =>
-        Ok(await orderService.CancelAsync(GetUserId(), orderId, User.IsInRole(AppRoles.Admin), cancellationToken));
+    public async Task<ActionResult<OrderResponse>> Cancel(Guid orderId, CancellationToken cancellationToken)
+    {
+        var isAuthenticated = User.Identity?.IsAuthenticated == true;
+        var guestToken = GetGuestToken();
+        if (!isAuthenticated && string.IsNullOrWhiteSpace(guestToken))
+        {
+            return Unauthorized();
+        }
+
+        if (isAuthenticated && !User.IsInRole(AppRoles.Customer) && !User.IsInRole(AppRoles.Admin))
+        {
+            return Forbid();
+        }
+
+        var userId = isAuthenticated ? GetUserId() : (Guid?)null;
+        return Ok(await orderService.CancelAsync(userId, guestToken, orderId, isAuthenticated && User.IsInRole(AppRoles.Admin), cancellationToken));
+    }
 
     private Guid GetUserId()
     {
@@ -87,4 +124,7 @@ public sealed class OrdersController(IOrderService orderService) : ControllerBas
     private string GetRole() =>
         User.FindFirstValue(ClaimTypes.Role)
             ?? throw new ApiException(StatusCodes.Status401Unauthorized, "The access token is missing a valid role.");
+
+    private string? GetGuestToken() =>
+        Request.Headers.TryGetValue(GuestTokenHeader, out var values) ? values.ToString().Trim() : null;
 }
