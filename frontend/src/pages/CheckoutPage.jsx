@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { FiClock, FiCreditCard, FiPackage } from 'react-icons/fi'
 import { useCart } from '../context/CartContext.jsx'
@@ -20,8 +20,9 @@ export default function CheckoutPage() {
   const [values, setValues] = useState({ orderType: 'Takeaway', pickupTime: minimumPickup, customerNote: '' })
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const orderPlacementStarted = useRef(false)
 
-  if (items.length === 0) return <Navigate to="/cart" replace />
+  if (items.length === 0 && !orderPlacementStarted.current) return <Navigate to="/cart" replace />
 
   const submit = async (event) => {
     event.preventDefault()
@@ -35,8 +36,9 @@ export default function CheckoutPage() {
         items: items.map((item) => ({ foodItemId: item.foodItemId, quantity: item.quantity, customization: item.customization || null })),
       }
       const { data } = await orderApi.create(payload)
-      clearCart()
+      orderPlacementStarted.current = true
       navigate(`/orders/${data.orderId}/track`, { replace: true, state: { order: data, justPlaced: true } })
+      clearCart()
     } catch (requestError) {
       setError(getApiError(requestError, 'Unable to place the order.'))
     } finally {
