@@ -8,4 +8,8 @@ public interface IOrderService
     Task<IReadOnlyList<OrderResponse>> GetMineAsync(Guid userId, CancellationToken cancellationToken);
     Task<OrderResponse> GetAsync(Guid userId, Guid orderId, bool canReadAny, CancellationToken cancellationToken);
     Task<OrderResponse> CancelAsync(Guid userId, Guid orderId, bool canManageAny, CancellationToken cancellationToken);
+    Task<IReadOnlyList<StaffOrderResponse>> GetOperationalOrdersAsync(OrderQueryFilter filter, CancellationToken cancellationToken);
+    Task<OrderOperationalSummaryResponse> GetOperationalSummaryAsync(bool includeRevenue, CancellationToken cancellationToken);
+    Task<StaffOrderResponse> UpdateStatusAsync(Guid orderId, string actorRole, UpdateOrderStatusRequest request, CancellationToken cancellationToken);
+    Task<StaffOrderResponse> UpdatePaymentStatusAsync(Guid orderId, string actorRole, UpdatePaymentStatusRequest request, CancellationToken cancellationToken);
 }

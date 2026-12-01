@@ -16,12 +16,16 @@ export default function AppShell() {
         </NavLink>
         <nav aria-label="Primary navigation">
           <NavLink to="/menu">Menu</NavLink>
-          <NavLink to="/cart" className="nav-icon"><FiShoppingCart aria-hidden="true" /> Cart{itemCount > 0 && <span className="cart-count">{itemCount}</span>}</NavLink>
-          <NavLink to="/#how-it-works">How it works</NavLink>
+          {(!user || user.role === 'Customer' || user.role === 'Admin') && (
+            <NavLink to="/cart" className="nav-icon"><FiShoppingCart aria-hidden="true" /> Cart{itemCount > 0 && <span className="cart-count">{itemCount}</span>}</NavLink>
+          )}
+          {!user && <NavLink to="/#how-it-works">How it works</NavLink>}
           {user ? (
             <>
-              {user.role === 'Admin' && <NavLink to="/admin/menu">Manage menu</NavLink>}
-              <NavLink to="/account/orders">My orders</NavLink>
+              {user.role === 'Admin' && <NavLink to="/admin/orders">Operations</NavLink>}
+              {user.role === 'KitchenStaff' && <NavLink to="/kitchen">Kitchen board</NavLink>}
+              {user.role === 'CanteenStaff' && <NavLink to="/staff">Pickup counter</NavLink>}
+              {(user.role === 'Customer' || user.role === 'Admin') && <NavLink to="/account/orders">My orders</NavLink>}
               <NavLink to="/account" className="nav-icon"><FiUser aria-hidden="true" /> {user.fullName}</NavLink>
               <button className="nav-button" type="button" onClick={logout}><FiLogOut aria-hidden="true" /> Log out</button>
             </>

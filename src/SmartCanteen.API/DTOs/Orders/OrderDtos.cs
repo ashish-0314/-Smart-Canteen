@@ -53,3 +53,53 @@ public sealed record OrderResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     IReadOnlyList<OrderItemResponse> Items);
+
+public sealed record StaffOrderResponse(
+    Guid OrderId,
+    string OrderNumber,
+    Guid UserId,
+    string CustomerName,
+    string CustomerEmail,
+    string? CustomerPhone,
+    string OrderType,
+    decimal TotalAmount,
+    string OrderStatus,
+    string PaymentStatus,
+    string PaymentMethod,
+    DateTimeOffset? PickupTime,
+    DateTimeOffset EstimatedReadyAt,
+    string? CustomerNote,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    IReadOnlyList<OrderItemResponse> Items);
+
+public sealed class UpdateOrderStatusRequest
+{
+    [Required, StringLength(20)]
+    public required string Status { get; init; }
+}
+
+public sealed class UpdatePaymentStatusRequest
+{
+    [Required, StringLength(20)]
+    public required string PaymentStatus { get; init; }
+}
+
+public sealed record OrderQueryFilter(
+    string? Status,
+    string? OrderType,
+    string? Search,
+    string? Sort,
+    int Limit = 100);
+
+public sealed record OrderOperationalSummaryResponse(
+    int PendingCount,
+    int AcceptedCount,
+    int PreparingCount,
+    int ReadyCount,
+    int CollectedTodayCount,
+    int CancelledTodayCount,
+    int ActiveCount,
+    int TotalOrdersCount,
+    decimal? TodayRevenue,
+    decimal? PaidRevenueTotal);

@@ -101,10 +101,37 @@ Verified:
 | EF model compared with migration | no pending changes | pass |
 | Idempotent SQL migration script | generated | pass |
 
+### Phase 7 - Kitchen, Canteen Staff & Admin Order Operations
+
+- Operational order listing (`GET /api/orders`) with status (`active`, `kitchen`, or specific status), order type, search, and FIFO/newest sorting
+- Operational summary endpoint (`GET /api/orders/summary`) returning queue counts to staff while keeping revenue metrics Admin-only
+- Role-enforced order status transition endpoint (`PUT /api/orders/{orderId}/status`) supporting `Pending -> Accepted -> Preparing -> Ready -> Collected` and Admin `Pending -> Cancelled`
+- Separate counter payment status endpoint (`PATCH /api/orders/{orderId}/payment-status`) for Canteen Staff / Admin (`Pending -> Paid`) and Admin-only (`Paid -> Refunded`)
+- Admin staff and user management APIs (`GET/POST /api/admin/users`, role and active-state updates) with own-account safety guards
+- Responsive Kitchen Board (`/kitchen`), Pickup Counter (`/staff`), Admin Order Operations (`/admin/orders`), and Admin Staff & Users (`/admin/users`) dashboards with auto-refresh and role-based post-login redirects
+- Auto-refresh on live customer order tracking (`/orders/:orderId/track`) while orders are active
+
+Verified against SQL Server LocalDB:
+
+| Scenario | Expected | Result |
+|---|---:|---:|
+| Admin creates KitchenStaff & CanteenStaff accounts | 201 | pass |
+| Admin self role-change / self-deactivation | 409 | pass |
+| Customer blocked from operational orders, summary, admin users | 403 | pass |
+| Kitchen `Pending -> Accepted -> Preparing -> Ready` | 200 | pass |
+| Invalid transitions (`Pending -> Ready`, `Collected -> Ready`) | 409 | pass |
+| Kitchen blocked from `Ready -> Collected`, cancel, or payment update | 403 | pass |
+| Kitchen summary hides revenue fields | null | pass |
+| Canteen Staff marks counter payment `Paid` and `Ready -> Collected` | 200 | pass |
+| Canteen Staff blocked from `Pending -> Accepted` and `Refunded` | 403 | pass |
+| Admin sees today & paid revenue and can cancel pending orders | 200 | pass |
+| Cancelled order blocked from `Paid` | 409 | pass |
+| API Release build | 0 warnings/errors | pass |
+| Frontend production build | successful | pass |
+
 ## Remaining
 
 - Phase 6: secure table QR lifecycle, dine-in orders and guest order capabilities
-- Phase 7: kitchen and canteen staff workflows
 - Phase 8: virtual pickup queue and concurrency tests
 - Phase 9: authenticated SignalR groups and live events
 - Phase 10: mock payment provider and analytics

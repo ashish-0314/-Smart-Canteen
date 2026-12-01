@@ -16,8 +16,8 @@ export default function OrderTrackingPage() {
   const [error, setError] = useState('')
   const [isCancelling, setIsCancelling] = useState(false)
 
-  const load = () => {
-    setIsLoading(true)
+  const load = (silent = false) => {
+    if (!silent) setIsLoading(true)
     setError('')
     orderApi.get(orderId)
       .then(({ data }) => setOrder(data))
@@ -25,7 +25,13 @@ export default function OrderTrackingPage() {
       .finally(() => setIsLoading(false))
   }
 
-  useEffect(() => { if (!order) load() }, [orderId])
+  useEffect(() => { if (!order) load(false) }, [orderId])
+
+  useEffect(() => {
+    if (!order || order.orderStatus === 'Collected' || order.orderStatus === 'Cancelled') return undefined
+    const timer = window.setInterval(() => load(true), 10000)
+    return () => window.clearInterval(timer)
+  }, [order?.orderStatus, orderId])
 
   const cancel = async () => {
     if (!window.confirm('Cancel this pending order?')) return
@@ -55,7 +61,7 @@ export default function OrderTrackingPage() {
           <div className="tracking-card"><h2>Items</h2>{order.items.map((item) => <div className="tracking-item" key={item.orderItemId}><div><strong>{item.quantity} × {item.foodItemName}</strong>{item.customization && <span>{item.customization}</span>}</div><strong>{currency.format(item.subtotal)}</strong></div>)}</div>
           <aside className="tracking-card tracking-details"><h2>Collection details</h2><dl><div><dt>Estimated ready</dt><dd><FiClock /> {dateTime.format(new Date(order.estimatedReadyAt))}</dd></div>{order.pickupTime && <div><dt>Pickup time</dt><dd>{dateTime.format(new Date(order.pickupTime))}</dd></div>}<div><dt>Payment</dt><dd>Pay at counter · {order.paymentStatus}</dd></div><div><dt>Total</dt><dd>{currency.format(order.totalAmount)}</dd></div></dl>{order.customerNote && <p><strong>Order note:</strong> {order.customerNote}</p>}</aside>
         </div>
-        <div className="tracking-actions"><button className="button button-secondary" type="button" onClick={load} disabled={isLoading}><FiRefreshCw /> Refresh status</button>{order.orderStatus === 'Pending' && <button className="text-button danger-link" type="button" onClick={cancel} disabled={isCancelling}>{isCancelling ? 'Cancelling…' : 'Cancel order'}</button>}<Link className="text-link" to="/account/orders">View all orders</Link></div>
+        <div className="tracking-actions"><button className="button button-secondary" type="button" onClick={() => load(false)} disabled={isLoading}><FiRefreshCw /> Refresh status</button>{order.orderStatus === 'Pending' && <button className="text-button danger-link" type="button" onClick={cancel} disabled={isCancelling}>{isCancelling ? 'Cancelling…' : 'Cancel order'}</button>}<Link className="text-link" to="/account/orders">View all orders</Link></div>
       </>}
     </section>
   )

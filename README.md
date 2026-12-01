@@ -75,9 +75,11 @@ The Vite app is served at `http://localhost:5173` and proxies `/api` and `/hubs`
 - Persistent cart with quantities and item instructions
 - Takeaway and scheduled pre-order checkout
 - Server-calculated prices, transactional order creation, history, tracking, and pending-order cancellation
+- Kitchen board (`/kitchen`), Pickup counter (`/staff`), and Admin order operations (`/admin/orders`) with strict role-based status transitions (`Pending → Accepted → Preparing → Ready → Collected`) and separate counter payment recording
+- Admin staff and user management (`/admin/users`) to provision Kitchen Staff and Canteen Staff accounts
 - Responsive React interface and Vercel SPA routing configuration
 
-Kitchen processing, secure table QR ordering, live SignalR updates, virtual queue positions, and online payments remain roadmap features.
+Secure table QR ordering (dine-in), live SignalR push updates, virtual queue positions, and online payment provider integration remain roadmap features.
 
 ## Frontend deployment
 

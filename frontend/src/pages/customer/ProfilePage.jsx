@@ -16,7 +16,25 @@ export default function ProfilePage() {
           <div><dt><FiShield /> Account ID</dt><dd>{user.userId}</dd></div>
         </dl>
       </article>
-      <div className="profile-actions"><Link className="button button-primary" to="/account/orders">View my orders</Link><Link className="button button-secondary" to="/menu">Browse the menu</Link></div>
+      <div className="profile-actions">
+        {user.role === 'Admin' && (
+          <>
+            <Link className="button button-primary" to="/admin/orders">Open order operations</Link>
+            <Link className="button button-secondary" to="/admin/menu">Manage menu</Link>
+            <Link className="button button-secondary" to="/admin/users">Staff &amp; users</Link>
+          </>
+        )}
+        {user.role === 'KitchenStaff' && (
+          <Link className="button button-primary" to="/kitchen">Open kitchen board</Link>
+        )}
+        {user.role === 'CanteenStaff' && (
+          <Link className="button button-primary" to="/staff">Open pickup counter</Link>
+        )}
+        {(user.role === 'Customer' || user.role === 'Admin') && (
+          <Link className={`button ${user.role === 'Customer' ? 'button-primary' : 'button-secondary'}`} to="/account/orders">View my orders</Link>
+        )}
+        <Link className="button button-secondary" to="/menu">Browse the menu</Link>
+      </div>
     </section>
   )
 }

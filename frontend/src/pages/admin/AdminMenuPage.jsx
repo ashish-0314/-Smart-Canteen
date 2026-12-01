@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { FiEdit2, FiPlus, FiRefreshCw, FiTrash2 } from 'react-icons/fi'
+import AdminSubnav from '../../components/AdminSubnav.jsx'
 import adminMenuApi from '../../services/adminMenuApi.js'
 import getApiError from '../../utils/getApiError.js'
 
@@ -124,6 +125,7 @@ export default function AdminMenuPage() {
 
   return (
     <section className="admin-page">
+      <AdminSubnav />
       <div className="admin-heading"><div><span className="eyebrow">Administration</span><h1>Menu management</h1><p>Keep customer-facing categories, prices, preparation times, and availability accurate.</p></div><button className="button button-secondary" type="button" onClick={load} disabled={isLoading}><FiRefreshCw aria-hidden="true" /> Refresh</button></div>
       {message.text && <div className={`page-message page-message-${message.kind}`} role={message.kind === 'error' ? 'alert' : 'status'}>{message.text}</div>}
 

@@ -4,6 +4,13 @@ import AuthForm from '../../components/AuthForm.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import getApiError from '../../utils/getApiError.js'
 
+function defaultRouteForRole(role) {
+  if (role === 'Admin') return '/admin/orders'
+  if (role === 'KitchenStaff') return '/kitchen'
+  if (role === 'CanteenStaff') return '/staff'
+  return '/account'
+}
+
 export default function LoginPage() {
   const { login, user } = useAuth()
   const navigate = useNavigate()
@@ -12,15 +19,15 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  if (user) return <Navigate to="/account" replace />
+  if (user) return <Navigate to={defaultRouteForRole(user.role)} replace />
 
   const submit = async (event) => {
     event.preventDefault()
     setError('')
     setIsSubmitting(true)
     try {
-      await login(values)
-      navigate(location.state?.from?.pathname || '/account', { replace: true })
+      const signedInUser = await login(values)
+      navigate(location.state?.from?.pathname || defaultRouteForRole(signedInUser.role), { replace: true })
     } catch (requestError) {
       setError(getApiError(requestError, 'Unable to log in.'))
     } finally {
