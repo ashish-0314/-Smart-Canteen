@@ -176,6 +176,9 @@ export default function OrderTicketCard({
             {order.tableNumber && (
               <span className="table-pill">Table {order.tableNumber}</span>
             )}
+            {order.queueToken && (
+              <span className="queue-pill">{order.queueToken}</span>
+            )}
             <span className={`status-pill status-${order.orderStatus.toLowerCase()}`}>
               {order.orderStatus}
             </span>

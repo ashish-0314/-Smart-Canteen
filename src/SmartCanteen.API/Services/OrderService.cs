@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using SmartCanteen.API.Data;
 using SmartCanteen.API.DTOs.Orders;
@@ -11,6 +12,8 @@ namespace SmartCanteen.API.Services;
 public sealed class OrderService(
     ApplicationDbContext dbContext,
     ITableTokenService tableTokenService,
+    IQueueService queueService,
+    IOrderRealtimeNotifier realtimeNotifier,
     TimeProvider timeProvider) : IOrderService
 {
     public async Task<OrderResponse> CreateAsync(
@@ -110,29 +113,55 @@ public sealed class OrderService(
             ? pickupTime!.Value
             : now.AddMinutes(preparationMinutes);
 
-        var order = new Order
+        var strategy = dbContext.Database.CreateExecutionStrategy();
+        var order = await strategy.ExecuteAsync(async () =>
         {
-            OrderNumber = $"SC-{now:yyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}",
-            UserId = userId,
-            TableId = resolvedTable?.TableId,
-            TableNumber = resolvedTable?.TableNumber,
-            GuestName = guestName,
-            GuestAccessTokenHash = guestAccessTokenHash,
-            OrderType = orderType,
-            TotalAmount = orderItems.Sum(item => item.Subtotal),
-            OrderStatus = OrderStatuses.Pending,
-            PaymentStatus = PaymentStatuses.Pending,
-            PaymentMethod = PaymentMethods.PayAtCounter,
-            PickupTime = pickupTime,
-            EstimatedReadyAt = estimatedReadyAt,
-            CustomerNote = NormalizeOptional(request.CustomerNote),
-            CreatedAt = now,
-            UpdatedAt = now,
-            Items = orderItems
-        };
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(
+                IsolationLevel.ReadCommitted,
+                cancellationToken);
 
-        dbContext.Orders.Add(order);
-        await dbContext.SaveChangesAsync(cancellationToken);
+            var newOrder = new Order
+            {
+                OrderNumber = $"SC-{now:yyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}",
+                UserId = userId,
+                TableId = resolvedTable?.TableId,
+                TableNumber = resolvedTable?.TableNumber,
+                GuestName = guestName,
+                GuestAccessTokenHash = guestAccessTokenHash,
+                OrderType = orderType,
+                TotalAmount = orderItems.Sum(item => item.Subtotal),
+                OrderStatus = OrderStatuses.Pending,
+                PaymentStatus = PaymentStatuses.Pending,
+                PaymentMethod = PaymentMethods.PayAtCounter,
+                PickupTime = pickupTime,
+                EstimatedReadyAt = estimatedReadyAt,
+                CustomerNote = NormalizeOptional(request.CustomerNote),
+                CreatedAt = now,
+                UpdatedAt = now,
+                Items = orderItems.Select(item => new OrderItem
+                {
+                    FoodItemId = item.FoodItemId,
+                    FoodItemName = item.FoodItemName,
+                    Quantity = item.Quantity,
+                    UnitPrice = item.UnitPrice,
+                    Subtotal = item.Subtotal,
+                    PreparationTimeMinutes = item.PreparationTimeMinutes,
+                    Customization = item.Customization
+                }).ToList()
+            };
+
+            dbContext.Orders.Add(newOrder);
+            if (orderType != OrderTypes.DineIn)
+            {
+                newOrder.QueueEntry = await queueService.CreateEntryInTransactionAsync(newOrder, cancellationToken);
+            }
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return newOrder;
+        });
+
+        await realtimeNotifier.NotifyOrderCreatedAsync(order, cancellationToken);
         return Map(order, rawGuestAccessToken);
     }
 
@@ -140,6 +169,7 @@ public sealed class OrderService(
         (await dbContext.Orders
             .AsNoTracking()
             .Include(order => order.Items)
+            .Include(order => order.QueueEntry)
             .Where(order => order.UserId == userId)
             .OrderByDescending(order => order.CreatedAt)
             .Take(100)
@@ -157,6 +187,7 @@ public sealed class OrderService(
         var order = await dbContext.Orders
             .AsNoTracking()
             .Include(candidate => candidate.Items)
+            .Include(candidate => candidate.QueueEntry)
             .SingleOrDefaultAsync(candidate => candidate.OrderId == orderId, cancellationToken);
 
         if (order is null || !HasOrderAccess(order, userId, guestAccessToken, canReadAny))
@@ -176,6 +207,7 @@ public sealed class OrderService(
     {
         var order = await dbContext.Orders
             .Include(candidate => candidate.Items)
+            .Include(candidate => candidate.QueueEntry)
             .SingleOrDefaultAsync(candidate => candidate.OrderId == orderId, cancellationToken);
 
         if (order is null || !HasOrderAccess(order, userId, guestAccessToken, canManageAny))
@@ -191,9 +223,19 @@ public sealed class OrderService(
                 "Only pending orders may be cancelled.");
         }
 
+        var now = timeProvider.GetUtcNow();
         order.OrderStatus = OrderStatuses.Cancelled;
-        order.UpdatedAt = timeProvider.GetUtcNow();
+        order.UpdatedAt = now;
+        var queueChanged = false;
+        if (order.QueueEntry is not null)
+        {
+            order.QueueEntry.QueueStatus = QueueStatuses.Cancelled;
+            order.QueueEntry.UpdatedAt = now;
+            queueChanged = true;
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
+        await realtimeNotifier.NotifyOrderStatusChangedAsync(order, queueChanged, cancellationToken);
         return Map(order, null);
     }
 
@@ -204,7 +246,8 @@ public sealed class OrderService(
         IQueryable<Order> query = dbContext.Orders
             .AsNoTracking()
             .Include(order => order.Items)
-            .Include(order => order.User);
+            .Include(order => order.User)
+            .Include(order => order.QueueEntry);
 
         if (!string.IsNullOrWhiteSpace(filter.Status))
         {
@@ -249,6 +292,7 @@ public sealed class OrderService(
             query = query.Where(order =>
                 order.OrderNumber.Contains(term)
                 || (order.TableNumber != null && order.TableNumber.Contains(term))
+                || (order.QueueEntry != null && order.QueueEntry.QueueToken.Contains(term))
                 || (order.GuestName != null && order.GuestName.Contains(term))
                 || (order.User != null && (order.User.FullName.Contains(term) || order.User.Email.Contains(term))));
         }
@@ -331,14 +375,37 @@ public sealed class OrderService(
         var order = await dbContext.Orders
             .Include(candidate => candidate.Items)
             .Include(candidate => candidate.User)
+            .Include(candidate => candidate.QueueEntry)
             .SingleOrDefaultAsync(candidate => candidate.OrderId == orderId, cancellationToken)
             ?? throw new ApiException(StatusCodes.Status404NotFound, "Order was not found.");
 
         ValidateStatusTransition(order.OrderType, order.OrderStatus, targetStatus, actorRole);
 
+        var now = timeProvider.GetUtcNow();
         order.OrderStatus = targetStatus;
-        order.UpdatedAt = timeProvider.GetUtcNow();
+        order.UpdatedAt = now;
+
+        var queueChanged = false;
+        if (order.QueueEntry is not null)
+        {
+            var nextQueueStatus = targetStatus switch
+            {
+                OrderStatuses.Preparing => QueueStatuses.InProgress,
+                OrderStatuses.Ready => QueueStatuses.Ready,
+                OrderStatuses.Collected => QueueStatuses.Completed,
+                OrderStatuses.Cancelled => QueueStatuses.Cancelled,
+                _ => order.QueueEntry.QueueStatus
+            };
+            if (nextQueueStatus != order.QueueEntry.QueueStatus)
+            {
+                order.QueueEntry.QueueStatus = nextQueueStatus;
+                order.QueueEntry.UpdatedAt = now;
+                queueChanged = true;
+            }
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
+        await realtimeNotifier.NotifyOrderStatusChangedAsync(order, queueChanged, cancellationToken);
         return MapStaff(order);
     }
 
@@ -352,6 +419,7 @@ public sealed class OrderService(
         var order = await dbContext.Orders
             .Include(candidate => candidate.Items)
             .Include(candidate => candidate.User)
+            .Include(candidate => candidate.QueueEntry)
             .SingleOrDefaultAsync(candidate => candidate.OrderId == orderId, cancellationToken)
             ?? throw new ApiException(StatusCodes.Status404NotFound, "Order was not found.");
 
@@ -398,6 +466,7 @@ public sealed class OrderService(
         order.PaymentStatus = targetStatus;
         order.UpdatedAt = timeProvider.GetUtcNow();
         await dbContext.SaveChangesAsync(cancellationToken);
+        await realtimeNotifier.NotifyPaymentStatusChangedAsync(order, cancellationToken);
         return MapStaff(order);
     }
 
@@ -553,6 +622,7 @@ public sealed class OrderService(
         order.TableNumber,
         order.GuestName,
         guestAccessToken,
+        order.QueueEntry?.QueueToken,
         order.OrderType,
         order.TotalAmount,
         order.OrderStatus,
@@ -571,6 +641,7 @@ public sealed class OrderService(
         order.UserId,
         order.TableId,
         order.TableNumber,
+        order.QueueEntry?.QueueToken,
         order.UserId is null,
         order.User?.FullName ?? order.GuestName ?? "Guest",
         order.User?.Email ?? (order.TableNumber is not null ? $"Table {order.TableNumber} guest" : "Guest"),

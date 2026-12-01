@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using SmartCanteen.API.Configuration;
 using SmartCanteen.API.Data;
+using SmartCanteen.API.Hubs;
 using SmartCanteen.API.Interfaces;
 using SmartCanteen.API.Middleware;
 using SmartCanteen.API.Models;
@@ -103,6 +104,8 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAdminUserService, AdminUserService>();
 builder.Services.AddScoped<IMenuService, MenuService>();
 builder.Services.AddScoped<ITableService, TableService>();
+builder.Services.AddScoped<IQueueService, QueueService>();
+builder.Services.AddScoped<IOrderRealtimeNotifier, OrderRealtimeNotifier>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<AdminBootstrapService>();
 
@@ -159,6 +162,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<OrderHub>("/hubs/orders");
 app.MapHealthChecks("/health");
 
 if (app.Configuration.GetValue<bool>("DatabaseMigrations:ApplyOnStartup"))

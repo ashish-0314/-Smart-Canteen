@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { FiCheckCircle, FiPackage, FiRefreshCw, FiSearch } from 'react-icons/fi'
 import AdminSubnav from '../../components/AdminSubnav.jsx'
+import LiveStatusPill from '../../components/LiveStatusPill.jsx'
 import OrderTicketCard from '../../components/OrderTicketCard.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { useRealtime } from '../../context/RealtimeContext.jsx'
 import orderApi from '../../services/orderApi.js'
+import queueApi from '../../services/queueApi.js'
 import getApiError from '../../utils/getApiError.js'
 
 const counterTabs = [
@@ -14,8 +17,10 @@ const counterTabs = [
 
 export default function StaffDashboardPage() {
   const { user } = useAuth()
+  const { subscribe } = useRealtime()
   const [orders, setOrders] = useState([])
   const [summary, setSummary] = useState(null)
+  const [activeQueue, setActiveQueue] = useState([])
   const [statusFilter, setStatusFilter] = useState('Ready')
   const [orderType, setOrderType] = useState('')
   const [search, setSearch] = useState('')
@@ -28,7 +33,7 @@ export default function StaffDashboardPage() {
   const load = useCallback(async (silent = false) => {
     if (!silent) setIsLoading(true)
     try {
-      const [ordersResult, summaryResult] = await Promise.all([
+      const [ordersResult, summaryResult, queueResult] = await Promise.all([
         orderApi.listOperational({
           status: statusFilter,
           orderType: orderType || undefined,
@@ -37,9 +42,11 @@ export default function StaffDashboardPage() {
           limit: 100,
         }),
         orderApi.summary(),
+        queueApi.active(),
       ])
       setOrders(ordersResult.data)
       setSummary(summaryResult.data)
+      setActiveQueue(queueResult.data)
       setLastSyncedAt(new Date())
     } catch (requestError) {
       setMessage({ kind: 'error', text: getApiError(requestError, 'Unable to load pickup counter orders.') })
@@ -53,8 +60,21 @@ export default function StaffDashboardPage() {
   }, [load])
 
   useEffect(() => {
+    const unsubCreated = subscribe('OrderCreated', () => load(true))
+    const unsubStatus = subscribe('OrderStatusChanged', () => load(true))
+    const unsubQueue = subscribe('QueueUpdated', () => load(true))
+    const unsubReconnected = subscribe('Reconnected', () => load(true))
+    return () => {
+      unsubCreated()
+      unsubStatus()
+      unsubQueue()
+      unsubReconnected()
+    }
+  }, [subscribe, load])
+
+  useEffect(() => {
     if (!autoRefresh) return undefined
-    const timer = window.setInterval(() => load(true), 10000)
+    const timer = window.setInterval(() => load(true), 20000)
     return () => window.clearInterval(timer)
   }, [autoRefresh, load])
 
@@ -104,13 +124,14 @@ export default function StaffDashboardPage() {
           <p>Verify order numbers, record counter payments, and hand over ready takeaway and pre-orders.</p>
         </div>
         <div className="ops-heading-actions">
+          <LiveStatusPill />
           <label className="auto-refresh-toggle">
             <input
               type="checkbox"
               checked={autoRefresh}
               onChange={(event) => setAutoRefresh(event.target.checked)}
             />
-            <span>Auto-refresh (10s)</span>
+            <span>Fallback poll</span>
           </label>
           <button className="button button-secondary" type="button" onClick={() => load(false)} disabled={isLoading}>
             <FiRefreshCw aria-hidden="true" /> Refresh
@@ -132,6 +153,24 @@ export default function StaffDashboardPage() {
             <span>Served &amp; collected today</span>
             <strong>{(summary.servedTodayCount ?? 0) + summary.collectedTodayCount}</strong>
           </button>
+        </div>
+      )}
+
+      {activeQueue.length > 0 && (
+        <div className="queue-strip" aria-label="Live virtual pickup queue">
+          <div className="queue-strip-head">
+            <span className="eyebrow">Virtual pickup queue</span>
+            <span>{activeQueue.length} active {activeQueue.length === 1 ? 'token' : 'tokens'} (excludes dine-in)</span>
+          </div>
+          <div className="queue-strip-tokens">
+            {activeQueue.slice(0, 12).map((entry) => (
+              <div className={`queue-chip queue-chip-${entry.queueStatus.toLowerCase()}`} key={entry.orderId}>
+                <strong>{entry.queueToken}</strong>
+                <span>{entry.queueStatus === 'Ready' ? 'Ready now' : `#${entry.position} · ${entry.estimatedWaitMinutes}m`}</span>
+                <small>{entry.customerName}</small>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

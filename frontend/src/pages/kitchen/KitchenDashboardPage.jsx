@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { FiCheckCircle, FiCoffee, FiRefreshCw, FiSearch } from 'react-icons/fi'
 import AdminSubnav from '../../components/AdminSubnav.jsx'
+import LiveStatusPill from '../../components/LiveStatusPill.jsx'
 import OrderTicketCard from '../../components/OrderTicketCard.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { useRealtime } from '../../context/RealtimeContext.jsx'
 import orderApi from '../../services/orderApi.js'
 import getApiError from '../../utils/getApiError.js'
 
@@ -16,6 +18,7 @@ const statusTabs = [
 
 export default function KitchenDashboardPage() {
   const { user } = useAuth()
+  const { subscribe } = useRealtime()
   const [orders, setOrders] = useState([])
   const [summary, setSummary] = useState(null)
   const [statusFilter, setStatusFilter] = useState('kitchen')
@@ -55,8 +58,21 @@ export default function KitchenDashboardPage() {
   }, [load])
 
   useEffect(() => {
+    const unsubCreated = subscribe('OrderCreated', () => load(true))
+    const unsubStatus = subscribe('OrderStatusChanged', () => load(true))
+    const unsubQueue = subscribe('QueueUpdated', () => load(true))
+    const unsubReconnected = subscribe('Reconnected', () => load(true))
+    return () => {
+      unsubCreated()
+      unsubStatus()
+      unsubQueue()
+      unsubReconnected()
+    }
+  }, [subscribe, load])
+
+  useEffect(() => {
     if (!autoRefresh) return undefined
-    const timer = window.setInterval(() => load(true), 10000)
+    const timer = window.setInterval(() => load(true), 20000)
     return () => window.clearInterval(timer)
   }, [autoRefresh, load])
 
@@ -85,13 +101,14 @@ export default function KitchenDashboardPage() {
           <p>Accept incoming takeaway and pre-orders, track preparation, and mark dishes ready for pickup.</p>
         </div>
         <div className="ops-heading-actions">
+          <LiveStatusPill />
           <label className="auto-refresh-toggle">
             <input
               type="checkbox"
               checked={autoRefresh}
               onChange={(event) => setAutoRefresh(event.target.checked)}
             />
-            <span>Auto-refresh (10s)</span>
+            <span>Fallback poll</span>
           </label>
           <button className="button button-secondary" type="button" onClick={() => load(false)} disabled={isLoading}>
             <FiRefreshCw aria-hidden="true" /> Refresh

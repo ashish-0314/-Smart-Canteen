@@ -318,6 +318,82 @@ namespace SmartCanteen.API.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SmartCanteen.API.Models.QueueEntry", b =>
+                {
+                    b.Property<int>("QueueEntryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("QueueEntryId"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("QueueStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("QueueToken")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<long>("SequenceNumber")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("QueueEntryId");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique();
+
+                    b.HasIndex("QueueToken")
+                        .IsUnique();
+
+                    b.HasIndex("SequenceNumber")
+                        .IsUnique();
+
+                    b.HasIndex("QueueStatus", "SequenceNumber");
+
+                    b.ToTable("QueueEntries", "canteen", t =>
+                        {
+                            t.HasCheckConstraint("CK_QueueEntries_SequenceNumber", "[SequenceNumber] >= 1");
+
+                            t.HasCheckConstraint("CK_QueueEntries_Status", "[QueueStatus] IN ('Waiting', 'InProgress', 'Ready', 'Completed', 'Cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("SmartCanteen.API.Models.QueueSequence", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<long>("NextValue")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("QueueSequence", "canteen", t =>
+                        {
+                            t.HasCheckConstraint("CK_QueueSequence_NextValue", "[NextValue] >= 1");
+
+                            t.HasCheckConstraint("CK_QueueSequence_Singleton", "[Id] = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            NextValue = 1L
+                        });
+                });
+
             modelBuilder.Entity("SmartCanteen.API.Models.User", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -416,6 +492,17 @@ namespace SmartCanteen.API.Data.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("SmartCanteen.API.Models.QueueEntry", b =>
+                {
+                    b.HasOne("SmartCanteen.API.Models.Order", "Order")
+                        .WithOne("QueueEntry")
+                        .HasForeignKey("SmartCanteen.API.Models.QueueEntry", "OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+                });
+
             modelBuilder.Entity("SmartCanteen.API.Models.Category", b =>
                 {
                     b.Navigation("FoodItems");
@@ -424,6 +511,8 @@ namespace SmartCanteen.API.Data.Migrations
             modelBuilder.Entity("SmartCanteen.API.Models.Order", b =>
                 {
                     b.Navigation("Items");
+
+                    b.Navigation("QueueEntry");
                 });
 #pragma warning restore 612, 618
         }

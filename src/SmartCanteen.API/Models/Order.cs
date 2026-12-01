@@ -21,5 +21,6 @@ public sealed class Order
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public User? User { get; set; }
     public CanteenTable? Table { get; set; }
+    public QueueEntry? QueueEntry { get; set; }
     public ICollection<OrderItem> Items { get; set; } = [];
 }

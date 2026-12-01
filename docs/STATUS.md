@@ -158,11 +158,35 @@ Verified against SQL Server LocalDB:
 | API Release build | 0 warnings/errors | pass |
 | Frontend production build | successful | pass |
 
+### Phase 8 & Phase 9 - Virtual Pickup Queue & Real-Time SignalR
+
+- `QueueSequence` singleton row and `QueueEntries` table via `VirtualQueuePhase8` EF Core migration with unique `OrderId`, `QueueToken`, and `SequenceNumber` constraints
+- Concurrency-safe atomic sequence allocation inside the order-creation transaction using `UPDATE [canteen].[QueueSequence] WITH (UPDLOCK, HOLDLOCK) OUTPUT DELETED.[NextValue]`
+- Strict Dine-In exclusion: only `Takeaway` and `PreOrder` orders enter the pickup queue
+- Dynamic queue position, orders-ahead, and wait-time calculation (never persisted as stale positions); automatic recalculation on cancellation and completion/readiness
+- Queue REST endpoints (`GET /api/queue/my-position`, `GET /api/queue/orders/{orderId}`, `GET /api/queue/active`)
+- ASP.NET Core SignalR `OrderHub` (`/hubs/orders`) with server-assigned user/role groups (`user:{id}`, `role:kitchen`, `role:staff`, `role:admin`) and verified guest tracking (`JoinGuestOrder` checked against `GuestAccessTokenHash`)
+- Post-commit `OrderRealtimeNotifier` dispatching `OrderCreated`, `OrderStatusChanged`, `QueueUpdated`, and `DashboardStatsChanged`
+- Frontend `RealtimeContext` with automatic reconnect, `LiveStatusPill` indicators, live Virtual Pickup Queue cards on customer tracking and order history, and active pickup queue strip on the pickup counter board
+
+Verified against SQL Server LocalDB + live SignalR clients:
+
+| Scenario | Expected | Result |
+|---|---:|---:|
+| 10 simultaneous Takeaway orders | 10 × 201, unique `Q-001..Q-010` | pass |
+| Dine-In order excluded from pickup queue | `queueToken: null`, queue `404` | pass |
+| Cancel `Q-001` recalculates `Q-002` → `#1`, `Q-003` → `#2` | dynamic recalculation | pass |
+| `Q-002` Ready recalculates `Q-003` → `#1` (`Q-002` pos `0`) | dynamic recalculation | pass |
+| Customer B blocked from Customer A's queue entry | 404 | pass |
+| `OrderHub` rejects invalid guest token | HubException | pass |
+| Guest receives live `OrderStatusChanged` after valid `JoinGuestOrder` | delivered | pass |
+| Kitchen receives live `OrderCreated`; Customer A receives `OrderStatusChanged` & `QueueUpdated` | delivered | pass |
+| Customer B receives zero events for Customer A's order | 0 events | pass |
+| API Release build, EF model check, Frontend build | pass | pass |
+
 ## Remaining
 
-- Phase 8: virtual pickup queue and concurrency tests
-- Phase 9: authenticated SignalR groups and live events
-- Phase 10: mock payment provider and analytics
+- Phase 10: mock payment provider, reviews, notifications, and admin analytics charts
 - Phase 11: end-to-end/security/responsive tests, Postman collection and deployment preparation
 
 The repository is not yet a complete Smart Canteen product. The completed phases are buildable and tested; later-phase UI buttons are intentionally not presented as operational features.

@@ -12,6 +12,8 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<CanteenTable> CanteenTables => Set<CanteenTable>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<QueueSequence> QueueSequences => Set<QueueSequence>();
+    public DbSet<QueueEntry> QueueEntries => Set<QueueEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -135,6 +137,40 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
                 .WithMany()
                 .HasForeignKey(item => item.FoodItemId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<QueueSequence>(entity =>
+        {
+            entity.ToTable("QueueSequence", table =>
+            {
+                table.HasCheckConstraint("CK_QueueSequence_Singleton", "[Id] = 1");
+                table.HasCheckConstraint("CK_QueueSequence_NextValue", "[NextValue] >= 1");
+            });
+            entity.HasKey(seq => seq.Id);
+            entity.Property(seq => seq.Id).ValueGeneratedNever();
+            entity.HasData(new QueueSequence { Id = 1, NextValue = 1 });
+        });
+
+        modelBuilder.Entity<QueueEntry>(entity =>
+        {
+            entity.ToTable("QueueEntries", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_QueueEntries_Status",
+                    "[QueueStatus] IN ('Waiting', 'InProgress', 'Ready', 'Completed', 'Cancelled')");
+                table.HasCheckConstraint("CK_QueueEntries_SequenceNumber", "[SequenceNumber] >= 1");
+            });
+            entity.HasKey(entry => entry.QueueEntryId);
+            entity.Property(entry => entry.QueueToken).HasMaxLength(20).IsRequired();
+            entity.Property(entry => entry.QueueStatus).HasMaxLength(20).IsRequired();
+            entity.HasIndex(entry => entry.OrderId).IsUnique();
+            entity.HasIndex(entry => entry.QueueToken).IsUnique();
+            entity.HasIndex(entry => entry.SequenceNumber).IsUnique();
+            entity.HasIndex(entry => new { entry.QueueStatus, entry.SequenceNumber });
+            entity.HasOne(entry => entry.Order)
+                .WithOne(order => order.QueueEntry)
+                .HasForeignKey<QueueEntry>(entry => entry.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

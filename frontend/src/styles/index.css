@@ -307,7 +307,36 @@ main { flex: 1; }
 .type-preorder { color: #47580d; background: #eef5c7; }
 .type-dinein { color: #16496b; background: #dff0fb; }
 .table-pill { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 999px; color: white; background: var(--green-dark); font-size: .71rem; font-weight: 800; }
+.queue-pill { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 999px; color: #244936; background: var(--lime); font-size: .71rem; font-weight: 800; }
 .ticket-status-served { border-left-color: #8fa199; }
+
+.live-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--white); color: var(--muted); font-size: .76rem; font-weight: 700; white-space: nowrap; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: #9aa5a0; }
+.live-pill-connected { border-color: #bddfcf; color: #185b3d; background: #edf9f2; }
+.live-pill-connected .live-dot { background: #2b9b6d; }
+.live-pill-connecting .live-dot, .live-pill-reconnecting .live-dot { background: #d49c24; }
+.tracking-heading-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.queue-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 22px; margin-bottom: 28px; padding: 24px 28px; border-radius: 18px; color: white; background: var(--green-dark); box-shadow: 0 18px 40px rgba(23, 49, 43, .16); }
+.queue-card-ready { background: #215743; border: 2px solid var(--lime); }
+.queue-card-token .eyebrow { color: #c7d9d1; }
+.queue-card-token strong { display: block; margin-top: 6px; color: var(--lime); font: 800 clamp(2.2rem, 5vw, 3.2rem)/1 Manrope, sans-serif; letter-spacing: -.04em; }
+.queue-card-metrics { display: flex; flex-wrap: wrap; gap: 26px; }
+.queue-card-metrics > div { display: grid; gap: 4px; }
+.queue-card-metrics span { color: #c3d5cd; font-size: .78rem; font-weight: 600; }
+.queue-card-metrics strong { font: 800 1.6rem/1.1 Manrope, sans-serif; color: white; }
+.queue-ready-callout strong { color: var(--lime); font-size: 1.35rem; }
+
+.queue-strip { margin-bottom: 20px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--white); }
+.queue-strip-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; color: var(--muted); font-size: .78rem; }
+.queue-strip-tokens { display: flex; flex-wrap: wrap; gap: 10px; }
+.queue-chip { display: grid; gap: 2px; min-width: 138px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 11px; background: #f9faf6; transition: border-color .15s; }
+.queue-chip:hover { border-color: var(--green); }
+.queue-chip strong { color: var(--green-dark); font: 800 1.05rem Manrope, sans-serif; }
+.queue-chip span { color: var(--ink); font-size: .78rem; font-weight: 700; }
+.queue-chip small { color: var(--muted); font-size: .72rem; }
+.queue-chip-ready { border-color: #9ec035; background: #f3f9d4; }
+.queue-chip-inprogress { border-color: #9cc4b4; background: #edf7f2; }
 
 .table-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 26px; padding: 14px 18px; border: 1px solid #bddfcf; border-radius: 14px; background: #edf8f2; }
 .table-banner-info { display: flex; align-items: center; gap: 12px; }
