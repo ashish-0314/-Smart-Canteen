@@ -14,6 +14,7 @@ public sealed class OrderService(
     ITableTokenService tableTokenService,
     IQueueService queueService,
     IOrderRealtimeNotifier realtimeNotifier,
+    INotificationService notificationService,
     TimeProvider timeProvider) : IOrderService
 {
     public async Task<OrderResponse> CreateAsync(
@@ -161,6 +162,17 @@ public sealed class OrderService(
             return newOrder;
         });
 
+        if (order.UserId.HasValue)
+        {
+            var tokenPart = order.QueueEntry is not null ? $" Queue token: {order.QueueEntry.QueueToken}." : string.Empty;
+            var tablePart = order.TableNumber is not null ? $" (Table {order.TableNumber})" : string.Empty;
+            await notificationService.CreateForOrderAsync(
+                order.UserId,
+                order.OrderId,
+                $"Order {order.OrderNumber}{tablePart} placed and sent to the kitchen.{tokenPart}",
+                cancellationToken);
+        }
+
         await realtimeNotifier.NotifyOrderCreatedAsync(order, cancellationToken);
         return Map(order, rawGuestAccessToken);
     }
@@ -235,6 +247,11 @@ public sealed class OrderService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await notificationService.CreateForOrderAsync(
+            order.UserId,
+            order.OrderId,
+            $"Order {order.OrderNumber} has been cancelled.",
+            cancellationToken);
         await realtimeNotifier.NotifyOrderStatusChangedAsync(order, queueChanged, cancellationToken);
         return Map(order, null);
     }
@@ -405,6 +422,11 @@ public sealed class OrderService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await notificationService.CreateForOrderAsync(
+            order.UserId,
+            order.OrderId,
+            BuildStatusNotificationMessage(order),
+            cancellationToken);
         await realtimeNotifier.NotifyOrderStatusChangedAsync(order, queueChanged, cancellationToken);
         return MapStaff(order);
     }
@@ -613,6 +635,19 @@ public sealed class OrderService(
 
     private static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string BuildStatusNotificationMessage(Order order) => order.OrderStatus switch
+    {
+        OrderStatuses.Accepted => $"Order {order.OrderNumber} has been accepted by the kitchen.",
+        OrderStatuses.Preparing => $"Order {order.OrderNumber} is now being prepared.",
+        OrderStatuses.Ready => order.OrderType == OrderTypes.DineIn
+            ? $"Order {order.OrderNumber} is ready and will be served to Table {order.TableNumber} shortly."
+            : $"Order {order.OrderNumber} is ready for pickup!{(order.QueueEntry is not null ? $" Token: {order.QueueEntry.QueueToken}." : string.Empty)}",
+        OrderStatuses.Served => $"Order {order.OrderNumber} has been served to Table {order.TableNumber}. Enjoy your meal!",
+        OrderStatuses.Collected => $"Order {order.OrderNumber} has been collected. Enjoy your meal!",
+        OrderStatuses.Cancelled => $"Order {order.OrderNumber} has been cancelled.",
+        _ => $"Order {order.OrderNumber} status updated to {order.OrderStatus}."
+    };
 
     private static OrderResponse Map(Order order, string? guestAccessToken) => new(
         order.OrderId,

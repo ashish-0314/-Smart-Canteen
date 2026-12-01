@@ -184,9 +184,32 @@ Verified against SQL Server LocalDB + live SignalR clients:
 | Customer B receives zero events for Customer A's order | 0 events | pass |
 | API Release build, EF model check, Frontend build | pass | pass |
 
+### Phase 10 - Payments Abstraction, Notifications, Reviews & Admin Analytics
+
+- `Payments`, `Notifications`, and `Reviews` tables via `PaymentsReviewsNotificationsPhase10` EF Core migration with check constraints, unique `(UserId, FoodItemId)` review constraint, and unique filtered provider/transaction reference indexes
+- Modular `IPaymentProvider` abstraction with signed `MockPaymentProvider` (HMAC-SHA256 verification) and rate-limited `PaymentsController` (`POST /api/payments/create`, `POST /api/payments/verify`, `GET /api/payments/order/{orderId}`) supporting both authenticated owners and guest dine-in capabilities
+- Persistent `Notifications` service & `NotificationsController` (`GET /api/notifications`, mark-read, mark-all-read) wired into order creation, status updates, cancellation, and payment verification + real-time SignalR `NotificationReceived` push
+- `ReviewsController` (`GET /api/reviews/summary`, `GET /api/reviews/food-items/{id}`, Customer upsert `POST /api/reviews`, Customer/Admin `DELETE /api/reviews/{id}`)
+- `AdminAnalyticsController` (`GET /api/admin/analytics?days=14`) computing revenue, paid totals, average order value, daily sales series, order-type mix, popular food items, and recent orders
+- Frontend `MockPaymentPanel` on order tracking, live navbar notification bell + `/account/notifications`, star ratings & `FoodReviewsModal` on `/menu`, and `/admin/analytics` with interactive SVG charts
+
+Verified against SQL Server LocalDB:
+
+| Scenario | Expected | Result |
+|---|---:|---:|
+| Signed mock payment intent uses server-calculated amount | 201 | pass |
+| Tampered payment signature rejected | 400 | pass |
+| Cross-user payment creation blocked | 404 | pass |
+| Signed failure recorded; retry + signed approval marks `Paid` + generates reference | 200 | pass |
+| Replay verify / new intent on already-paid order rejected | 409 | pass |
+| Guest dine-in online payment via `X-Guest-Order-Token` | 200 | pass |
+| Persistent notifications created on order & payment events; cross-user blocked; mark-read works | 200 / 404 / 204 | pass |
+| Customer review upsert (no duplicate), Admin review blocked (403), cross-user delete blocked (404) | pass | pass |
+| Customer blocked from analytics (403); Admin analytics exact totals, 14-day series & top items | 200 | pass |
+| API Release build, EF model check, Frontend build | pass | pass |
+
 ## Remaining
 
-- Phase 10: mock payment provider, reviews, notifications, and admin analytics charts
-- Phase 11: end-to-end/security/responsive tests, Postman collection and deployment preparation
+- Phase 11: Postman collection, automated security/E2E finalization, and deployment checklist
 
 The repository is not yet a complete Smart Canteen product. The completed phases are buildable and tested; later-phase UI buttons are intentionally not presented as operational features.

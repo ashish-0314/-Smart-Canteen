@@ -79,10 +79,14 @@ The Vite app is served at `http://localhost:5173` and proxies `/api` and `/hubs`
 - Kitchen board (`/kitchen`), Pickup counter & table service (`/staff`), and Admin order operations (`/admin/orders`) with strict role- and order-type-aware status transitions (`Pending → Accepted → Preparing → Ready → Served / Collected`) and separate counter payment recording
 - Concurrency-safe virtual pickup queue (`Q-001`, dynamic queue positions, orders ahead, and estimated wait times for Takeaway and Pre-Order; Dine-In excluded)
 - Real-time SignalR push updates (`/hubs/orders`) across Kitchen, Counter, Admin, authenticated customers, and verified guest dine-in trackers
+- Modular payment abstraction (`IPaymentProvider`) with signed HMAC-SHA256 mock online payment workflow and payment status tracking
+- Persistent order notifications (`/account/notifications`) with live unread badge
+- Food item ratings and reviews on the menu (`/menu`)
+- Admin sales & analytics dashboard (`/admin/analytics`) with daily revenue charts, channel mix, popular items, and recent orders
 - Admin staff and user management (`/admin/users`) to provision Kitchen Staff and Canteen Staff accounts
 - Responsive React interface and Vercel SPA routing configuration
 
-Online payment provider abstraction, ratings/reviews, persistent notification center, and admin analytics charts remain roadmap features.
+Phase 11 (Postman API collection and final deployment polish) is the final remaining roadmap item.
 
 ## Frontend deployment
 

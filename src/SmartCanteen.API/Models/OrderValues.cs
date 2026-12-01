@@ -29,4 +29,5 @@ public static class PaymentStatuses
 public static class PaymentMethods
 {
     public const string PayAtCounter = "PayAtCounter";
+    public const string MockOnline = "MockOnline";
 }

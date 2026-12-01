@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { FiClock, FiHash, FiMapPin, FiRefreshCw } from 'react-icons/fi'
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import LiveStatusPill from '../../components/LiveStatusPill.jsx'
+import MockPaymentPanel from '../../components/MockPaymentPanel.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useRealtime } from '../../context/RealtimeContext.jsx'
 import orderApi from '../../services/orderApi.js'
@@ -215,10 +216,11 @@ export default function OrderTrackingPage() {
                 {order.pickupTime && (
                   <div><dt>Pickup time</dt><dd>{dateTime.format(new Date(order.pickupTime))}</dd></div>
                 )}
-                <div><dt>Payment</dt><dd>Pay at counter · {order.paymentStatus}</dd></div>
+                <div><dt>Payment</dt><dd>{order.paymentMethod === 'MockOnline' ? 'Online (Mock)' : 'Pay at counter'} · {order.paymentStatus}</dd></div>
                 <div><dt>Total</dt><dd>{currency.format(order.totalAmount)}</dd></div>
               </dl>
               {order.customerNote && <p><strong>Order note:</strong> {order.customerNote}</p>}
+              <MockPaymentPanel order={order} onPaymentUpdated={() => load(true)} />
             </aside>
           </div>
 

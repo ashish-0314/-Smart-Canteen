@@ -10,7 +10,13 @@ function resolveHubUrl() {
   return configured.endsWith('/orders') ? configured : `${configured}/orders`
 }
 
-const trackedEvents = ['OrderCreated', 'OrderStatusChanged', 'QueueUpdated', 'DashboardStatsChanged']
+const trackedEvents = [
+  'OrderCreated',
+  'OrderStatusChanged',
+  'QueueUpdated',
+  'DashboardStatsChanged',
+  'NotificationReceived',
+]
 
 export function RealtimeProvider({ children }) {
   const { accessToken } = useAuth()

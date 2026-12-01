@@ -14,6 +14,9 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<QueueSequence> QueueSequences => Set<QueueSequence>();
     public DbSet<QueueEntry> QueueEntries => Set<QueueEntry>();
+    public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<Review> Reviews => Set<Review>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -170,6 +173,70 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.HasOne(entry => entry.Order)
                 .WithOne(order => order.QueueEntry)
                 .HasForeignKey<QueueEntry>(entry => entry.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Payment>(entity =>
+        {
+            entity.ToTable("Payments", table =>
+            {
+                table.HasCheckConstraint("CK_Payments_Amount", "[Amount] > 0");
+                table.HasCheckConstraint("CK_Payments_Status", "[PaymentStatus] IN ('Pending', 'Paid', 'Failed', 'Refunded')");
+            });
+            entity.HasKey(payment => payment.PaymentId);
+            entity.Property(payment => payment.Amount).HasPrecision(10, 2);
+            entity.Property(payment => payment.PaymentMethod).HasMaxLength(30).IsRequired();
+            entity.Property(payment => payment.PaymentStatus).HasMaxLength(20).IsRequired();
+            entity.Property(payment => payment.Provider).HasMaxLength(30).IsRequired();
+            entity.Property(payment => payment.ProviderOrderId).HasMaxLength(100);
+            entity.Property(payment => payment.TransactionReference).HasMaxLength(120);
+            entity.HasIndex(payment => new { payment.OrderId, payment.CreatedAt });
+            entity.HasIndex(payment => payment.ProviderOrderId)
+                .IsUnique()
+                .HasFilter("[ProviderOrderId] IS NOT NULL");
+            entity.HasIndex(payment => payment.TransactionReference)
+                .IsUnique()
+                .HasFilter("[TransactionReference] IS NOT NULL");
+            entity.HasOne(payment => payment.Order)
+                .WithMany()
+                .HasForeignKey(payment => payment.OrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Notification>(entity =>
+        {
+            entity.ToTable("Notifications");
+            entity.HasKey(notification => notification.NotificationId);
+            entity.Property(notification => notification.Message).HasMaxLength(500).IsRequired();
+            entity.HasIndex(notification => new { notification.UserId, notification.IsRead, notification.CreatedAt });
+            entity.HasIndex(notification => notification.OrderId);
+            entity.HasOne(notification => notification.User)
+                .WithMany()
+                .HasForeignKey(notification => notification.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(notification => notification.Order)
+                .WithMany()
+                .HasForeignKey(notification => notification.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Review>(entity =>
+        {
+            entity.ToTable("Reviews", table =>
+            {
+                table.HasCheckConstraint("CK_Reviews_Rating", "[Rating] BETWEEN 1 AND 5");
+            });
+            entity.HasKey(review => review.ReviewId);
+            entity.Property(review => review.Comment).HasMaxLength(1000);
+            entity.HasIndex(review => new { review.UserId, review.FoodItemId }).IsUnique();
+            entity.HasIndex(review => new { review.FoodItemId, review.CreatedAt });
+            entity.HasOne(review => review.User)
+                .WithMany()
+                .HasForeignKey(review => review.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(review => review.FoodItem)
+                .WithMany()
+                .HasForeignKey(review => review.FoodItemId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }
