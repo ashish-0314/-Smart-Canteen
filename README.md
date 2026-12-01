@@ -85,22 +85,33 @@ The Vite app is served at `http://localhost:5173` and proxies `/api` and `/hubs`
 - Admin sales & analytics dashboard (`/admin/analytics`) with daily revenue charts, channel mix, popular items, and recent orders
 - Admin staff and user management (`/admin/users`) to provision Kitchen Staff and Canteen Staff accounts
 - Responsive React interface and Vercel SPA routing configuration
+- Postman v2.1 API collection (`docs/postman/SmartCanteen.postman_collection.json`) and unified E2E verification suite (`scripts/verify-e2e.mjs`)
 
-Phase 11 (Postman API collection and final deployment polish) is the final remaining roadmap item.
+## API testing with Postman
 
-## Frontend deployment
+1. Import `docs/postman/SmartCanteen.postman_collection.json` into Postman.
+2. Update `baseUrl` (default `http://localhost:5080`), `adminEmail`, and `adminPassword` in the collection variables.
+3. Run requests in folder order (`1. System & Health` → `7. Payments, Notifications, Reviews & Analytics`). Built-in test scripts automatically chain JWTs, category/item IDs, QR tokens, table sessions, order IDs, and signed mock payment tokens.
 
-For Vercel, import the repository with `frontend` as the Root Directory and select the Vite preset. Build, output, and install settings can remain on their detected defaults. After the API is deployed, configure `VITE_API_URL` and `VITE_HUB_URL` in the Vercel project.
+## Hosted deployment (Azure App Service + Azure SQL + Vercel)
 
-For a controlled hosted migration, temporarily set `DatabaseMigrations__ApplyOnStartup=true` on the API, deploy once, verify the schema, and immediately set it back to `false`.
+1. **Azure App Service (API):**
+   - Configure `ConnectionStrings__DefaultConnection`, `Jwt__SigningKey` (≥ 32 chars), `Security__QrTokenPepper` (≥ 16 chars), and `Cors__AllowedOrigins__0` (your Vercel URL).
+   - Enable **WebSockets** under Azure App Service → Configuration → General settings (required for SignalR `/hubs/orders`).
+   - When deploying new EF Core migrations, temporarily set `DatabaseMigrations__ApplyOnStartup=true`, deploy once, verify `GET /health` returns `Healthy`, and immediately set it back to `false`.
+2. **Vercel (Frontend):**
+   - Import the repository with `frontend` as the Root Directory (Vite preset).
+   - Set `VITE_API_URL` (e.g. `https://<your-api>.azurewebsites.net/api`) and `VITE_HUB_URL` (e.g. `https://<your-api>.azurewebsites.net/hubs/orders`).
 
 ## Verification
 
 ```powershell
-dotnet test SmartCanteen.slnx
+dotnet build SmartCanteen.slnx -c Release
+dotnet ef migrations has-pending-model-changes --project src/SmartCanteen.API
 Push-Location frontend
 npm.cmd run build
 Pop-Location
+node scripts/verify-e2e.mjs
 ```
 
 Configuration secrets must be supplied with environment variables or .NET user secrets. Never commit a real connection string, JWT key, QR pepper, or provider credential.

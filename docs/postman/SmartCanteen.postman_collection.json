@@ -1,0 +1,430 @@
+{
+  "info": {
+    "name": "Smart Canteen API",
+    "description": "Complete REST API collection for Smart Canteen (Auth, Menu, Orders, QR Table Ordering, Kitchen & Staff Operations, Virtual Pickup Queue, Signed Mock Payments, Notifications, Reviews, Admin Users & Analytics).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5080" },
+    { "key": "adminEmail", "value": "admin@example.com" },
+    { "key": "adminPassword", "value": "ReplaceWithAdminPassword1!" },
+    { "key": "adminToken", "value": "" },
+    { "key": "customerToken", "value": "" },
+    { "key": "kitchenToken", "value": "" },
+    { "key": "staffToken", "value": "" },
+    { "key": "categoryId", "value": "" },
+    { "key": "foodItemId", "value": "" },
+    { "key": "tableId", "value": "" },
+    { "key": "tableQrToken", "value": "" },
+    { "key": "tableSessionToken", "value": "" },
+    { "key": "orderId", "value": "" },
+    { "key": "guestOrderId", "value": "" },
+    { "key": "guestOrderToken", "value": "" },
+    { "key": "paymentId", "value": "" },
+    { "key": "providerOrderId", "value": "" },
+    { "key": "mockApproveSignature", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. System & Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+        },
+        {
+          "name": "System Info",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/system" }
+        }
+      ]
+    },
+    {
+      "name": "2. Authentication & Profile",
+      "item": [
+        {
+          "name": "Login (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Admin login 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.collectionVariables.set('adminToken', data.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Register (Customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer registered 201', () => pm.response.to.have.status(201));",
+                  "const data = pm.response.json();",
+                  "pm.collectionVariables.set('customerToken', data.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Postman Student\",\n  \"email\": \"student.postman@example.com\",\n  \"password\": \"StudentPass123!\",\n  \"phoneNumber\": \"9876543210\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register"
+          }
+        },
+        {
+          "name": "Get Own Profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/api/auth/profile"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Menu Management",
+      "item": [
+        {
+          "name": "Create Category (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Category created 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('categoryId', pm.response.json().categoryId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryName\": \"Snacks\",\n  \"description\": \"Fresh hot snacks\",\n  \"isActive\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/menu/categories"
+          }
+        },
+        {
+          "name": "Create Food Item (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Food item created 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('foodItemId', pm.response.json().foodItemId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": {{categoryId}},\n  \"name\": \"Masala Dosa\",\n  \"description\": \"Crispy dosa with sambar and chutney\",\n  \"price\": 80,\n  \"preparationTimeMinutes\": 10,\n  \"isAvailable\": true,\n  \"isActive\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/menu/items"
+          }
+        },
+        {
+          "name": "Public Menu Items",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/menu/items?sort=name" }
+        },
+        {
+          "name": "Public Categories",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/menu/categories" }
+        }
+      ]
+    },
+    {
+      "name": "4. Tables & Secure QR",
+      "item": [
+        {
+          "name": "Create Table & Generate QR (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Table created 201', () => pm.response.to.have.status(201));",
+                  "const data = pm.response.json();",
+                  "pm.collectionVariables.set('tableId', data.table.tableId);",
+                  "pm.collectionVariables.set('tableQrToken', data.qrToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tableNumber\": \"T-1\",\n  \"capacity\": 4,\n  \"isActive\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/tables"
+          }
+        },
+        {
+          "name": "Resolve Table QR Session (Public)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('QR resolved 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('tableSessionToken', pm.response.json().tableSessionToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{tableQrToken}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/table-sessions/resolve"
+          }
+        },
+        {
+          "name": "Rotate Table QR (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/admin/tables/{{tableId}}/rotate-qr"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Ordering (Takeaway, Pre-Order & Guest Dine-In)",
+      "item": [
+        {
+          "name": "Place Takeaway Order (Customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Order created 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('orderId', pm.response.json().orderId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderType\": \"Takeaway\",\n  \"customerNote\": \"Extra chutney\",\n  \"items\": [\n    { \"foodItemId\": {{foodItemId}}, \"quantity\": 2 }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/orders"
+          }
+        },
+        {
+          "name": "Place Guest Dine-In Order (QR Session)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Guest dine-in created 201', () => pm.response.to.have.status(201));",
+                  "const data = pm.response.json();",
+                  "pm.collectionVariables.set('guestOrderId', data.orderId);",
+                  "pm.collectionVariables.set('guestOrderToken', data.guestAccessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderType\": \"DineIn\",\n  \"tableSessionToken\": \"{{tableSessionToken}}\",\n  \"guestName\": \"Table Guest\",\n  \"items\": [\n    { \"foodItemId\": {{foodItemId}}, \"quantity\": 1 }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/orders"
+          }
+        },
+        {
+          "name": "Track Guest Dine-In Order",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Guest-Order-Token", "value": "{{guestOrderToken}}" }],
+            "url": "{{baseUrl}}/api/orders/{{guestOrderId}}"
+          }
+        },
+        {
+          "name": "My Orders (Customer)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/api/orders/my"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Kitchen, Counter & Virtual Queue",
+      "item": [
+        {
+          "name": "List Active Orders (Staff/Admin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/orders?status=active&sort=oldest"
+          }
+        },
+        {
+          "name": "Update Order Status (Accepted)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{ \"status\": \"Accepted\" }" },
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/status"
+          }
+        },
+        {
+          "name": "My Queue Position (Customer)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/api/queue/my-position"
+          }
+        },
+        {
+          "name": "Active Pickup Queue (Staff/Admin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/queue/active"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Payments, Notifications, Reviews & Analytics",
+      "item": [
+        {
+          "name": "Create Signed Mock Payment Intent",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Payment intent 201', () => pm.response.to.have.status(201));",
+                  "const data = pm.response.json();",
+                  "pm.collectionVariables.set('paymentId', data.payment.paymentId);",
+                  "pm.collectionVariables.set('providerOrderId', data.payment.providerOrderId);",
+                  "pm.collectionVariables.set('mockApproveSignature', data.mockApproveSignature);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{ \"orderId\": \"{{orderId}}\" }" },
+            "url": "{{baseUrl}}/api/payments/create"
+          }
+        },
+        {
+          "name": "Verify Signed Mock Payment (Paid)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentId\": \"{{paymentId}}\",\n  \"providerOrderId\": \"{{providerOrderId}}\",\n  \"outcome\": \"Paid\",\n  \"signature\": \"{{mockApproveSignature}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/payments/verify"
+          }
+        },
+        {
+          "name": "List My Notifications",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/api/notifications"
+          }
+        },
+        {
+          "name": "Submit / Update Review (Customer)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"foodItemId\": {{foodItemId}},\n  \"rating\": 5,\n  \"comment\": \"Crisp and hot!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/reviews"
+          }
+        },
+        {
+          "name": "Admin Staff & Users List",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/admin/users"
+          }
+        },
+        {
+          "name": "Admin Sales & Analytics (14 days)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/admin/analytics?days=14"
+          }
+        }
+      ]
+    }
+  ]
+}

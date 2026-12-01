@@ -208,8 +208,22 @@ Verified against SQL Server LocalDB:
 | Customer blocked from analytics (403); Admin analytics exact totals, 14-day series & top items | 200 | pass |
 | API Release build, EF model check, Frontend build | pass | pass |
 
-## Remaining
+### Phase 11 - Testing, Postman Collection & Deployment Finalization
 
-- Phase 11: Postman collection, automated security/E2E finalization, and deployment checklist
+- Added ready-to-import Postman v2.1 API collection (`docs/postman/SmartCanteen.postman_collection.json`) covering all 7 API areas with chained collection variables
+- Added repeatable unified full-platform end-to-end verification suite (`scripts/verify-e2e.mjs`) covering Auth/RBAC, Menu, Tables/QR, QR rotation, Guest Dine-In, 6-order concurrent Virtual Queue, live SignalR WebSocket delivery & privacy isolation, Signed Mock Payments, Notifications, Reviews, and Admin Analytics
+- Finalized `README.md` with local setup, Postman testing, automated E2E verification, and Azure App Service + Azure SQL + Vercel deployment checklists
 
-The repository is not yet a complete Smart Canteen product. The completed phases are buildable and tested; later-phase UI buttons are intentionally not presented as operational features.
+Verified:
+
+| Check | Result |
+|---|---|
+| `dotnet build SmartCanteen.slnx -c Release` | 0 warnings, 0 errors |
+| `dotnet ef migrations has-pending-model-changes` | no pending changes |
+| `npm.cmd run build` (Vite production bundle) | successful |
+| `node scripts/verify-e2e.mjs` (SQL Server LocalDB + SignalR) | 22/22 passed |
+| Postman v2.1 collection JSON validation | valid (7 groups) |
+
+## All Planned Phases Complete
+
+Phases 1 through 11 are implemented, built, and verified end-to-end.
